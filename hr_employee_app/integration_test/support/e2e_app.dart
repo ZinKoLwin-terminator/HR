@@ -6,6 +6,7 @@ import 'package:hr_employee_app/app/config/app_config.dart';
 import 'package:hr_employee_app/app/router/app_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/core/constants/storage_keys.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
@@ -220,6 +221,13 @@ class E2eApp {
     SecureStorageKeys.refreshTokenExpiresAt,
     SecureStorageKeys.cachedUser,
   ];
+
+  /// Shows the page that is open in [language]. The choice is not kept on the
+  /// phone.
+  Future<void> useLanguage(AppLanguage language) async {
+    await _container.read(appLanguageProvider.notifier).select(language);
+    await settle();
+  }
 
   /// Signs out as an employee does, from the profile.
   Future<void> signOut() async {

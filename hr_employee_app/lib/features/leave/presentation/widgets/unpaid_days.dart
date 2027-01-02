@@ -66,6 +66,8 @@ class UnpaidDaysNotice extends StatelessWidget {
                       ),
                       style: textStyles.labelLarge?.copyWith(
                         fontWeight: FontWeight.w700,
+                        // Burmese wraps here, and its lines would touch.
+                        height: 1.6,
                       ),
                     ),
                     for (final UnpaidDayForecast day in unpaid)

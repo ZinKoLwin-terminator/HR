@@ -1,9 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/l10n/strings_my.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/utils/date_formatter.dart';
+import 'package:hr_employee_app/core/widgets/app_card.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/leave_request_tile.dart';
 import 'package:hr_employee_app/features/leave/presentation/widgets/unpaid_days.dart';
 import 'package:hr_employee_app/features/team/domain/team.dart';
+import 'package:hr_employee_app/features/team/presentation/team_leave_detail_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -30,6 +34,14 @@ const String _managerPassword = String.fromEnvironment(
 );
 const String _friday = String.fromEnvironment('SANDWICH_FRIDAY');
 
+const String _bothSides =
+    'There is leave on both sides of a holiday or weekend.';
+const List<String> _unpaidDay = <String>[
+  'Leave around days off',
+  _bothSides,
+  'Unpaid',
+];
+
 void main() {
   prepareBinding();
 
@@ -49,6 +61,7 @@ void main() {
     final DateTime friday = DateTime.parse(_friday);
     final DateTime monday = DateTime(friday.year, friday.month, friday.day + 3);
     final Finder notice = find.byType(UnpaidDaysNotice);
+    final Finder list = find.byType(UnpaidDaysList);
 
     Future<void> hold(int seconds) async {
       final Stopwatch clock = Stopwatch()..start();
@@ -61,6 +74,38 @@ void main() {
     Future<void> mark(String name) async {
       debugPrint('E2E-MARK $name');
       await hold(3);
+    }
+
+    /// The open page in Burmese: every text of [english] is translated within
+    /// [part] and its English is gone. Text that does not fit fails the test.
+    Future<void> inBurmese(
+      E2eApp app,
+      String name,
+      Finder part,
+      List<String> english, {
+      String outcome = '',
+    }) async {
+      await app.useLanguage(AppLanguage.myanmar);
+      await app.reveal('the part about unpaid days', part);
+      for (final String text in english) {
+        expect(stringsMy[text], isNotNull, reason: 'Not translated: "$text".');
+        await app.showsPart(
+          'the Burmese for "$text"',
+          translate(AppLanguage.myanmar, text, <Object>[outcome]),
+          within: part,
+        );
+        expect(
+          find.descendant(
+            of: part,
+            matching: find.text(
+              translate(AppLanguage.english, text, <Object>[outcome]),
+            ),
+          ),
+          findsNothing,
+        );
+      }
+      await mark('$name-my');
+      await app.useLanguage(AppLanguage.english);
     }
 
     Future<void> signIn(E2eApp app, String code, String password) async {
@@ -140,6 +185,10 @@ void main() {
     );
     await namesBothDays(app);
     await mark('warned');
+    await inBurmese(app, 'warned', notice, <String>[
+      'May become unpaid if this is approved',
+      _bothSides,
+    ]);
     await app.tapText('Submit request');
     await app.waitForMessage('Leave request submitted.');
     final Object? fridayId = (await requestOn(app, friday))['id'];
@@ -162,8 +211,31 @@ void main() {
     );
     await namesBothDays(app);
     await mark('approver');
+    await inBurmese(app, 'approver', notice, <String>[
+      'Will become unpaid when you approve',
+      _bothSides,
+    ]);
     await approveOpenRequest(app);
     await expectDecided(app, TeamRequestKind.leave, row);
+
+    // The team's leave has the same day for the manager.
+    await app.goHome();
+    await app.openService('Team leave');
+    if (friday.month != DateTime.now().month) {
+      await app.tap('the next month', find.byIcon(Icons.chevron_right_rounded));
+    }
+    await app.tap(
+      'the Friday',
+      find.descendant(
+        of: find.byType(AppCard),
+        matching: find.textContaining(DateFormatter.dayMonthYear(friday)),
+      ),
+    );
+    await app.waitFor('the leave', find.byType(TeamLeaveDetailScreen));
+    await app.reveal('the unpaid days', list);
+    await app.shows('the outcome', 'Unpaid', within: list);
+    await mark('team');
+    await inBurmese(app, 'team', list, _unpaidDay);
     await app.signOut();
 
     // --- The employee reads it in the request. ---
@@ -174,6 +246,7 @@ void main() {
     ]);
     await openRequest(app, friday);
     await app.shows('the outcome', 'Unpaid');
+    await inBurmese(app, 'unpaid', list, _unpaidDay);
     // HR keeps the Friday paid now, on the web.
     await mark('unpaid');
     final Stopwatch clock = Stopwatch()..start();
@@ -191,6 +264,11 @@ void main() {
     await openRequest(app, friday);
     await app.shows('the outcome', 'Kept paid: Family emergency');
     await mark('kept-paid');
+    await inBurmese(app, 'kept-paid', list, <String>[
+      'Leave around days off',
+      _bothSides,
+      'Kept paid: {0}',
+    ], outcome: 'Family emergency');
     await app.signOut();
     await app.close();
   }, timeout: const Timeout(Duration(minutes: 10)));

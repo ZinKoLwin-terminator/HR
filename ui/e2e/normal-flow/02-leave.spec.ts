@@ -63,6 +63,9 @@ async function expectAnnualEntitlement(page: Page, code: string, days: number) {
 }
 
 test('Flow 2: leave application and approval', async ({ page }) => {
+  // The story is set in December 2026: entitlements change with the year (carried days, accrual).
+  // Only the date is fixed; timers run for real, so the Undo window closes as in the app.
+  await page.clock.setFixedTime(new Date('2026-12-15T09:00:00'));
   await startAs(page, PEOPLE.suMyatNoe);
   let taken2026 = '';
 

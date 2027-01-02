@@ -10,7 +10,7 @@ set -u
 # run-sandwich-test.sh runs its own suite through this script. MARKS are the steps to take a picture of; at GO the HR side acts.
 case ${SUITE:=leaver} in
   leaver) ID=MOB-LV-01 TEST=leaver_test HOST_TEST=EmulatorLeaverHost GO=signed-in MARKS="signed-in resigned signed-out login-refused" ;;
-  sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned approver unpaid kept-paid" ;;
+  sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned warned-my approver approver-my team team-my unpaid-my unpaid kept-paid kept-paid-my" ;;
   *) echo "Unknown suite '$SUITE'."; exit 1 ;;
 esac
 
@@ -80,7 +80,7 @@ flutter test integration_test/$TEST.dart -d "$DEVICE" --no-uninstall \
 
 while kill -0 "$APP" 2>/dev/null; do
   for mark in $MARKS; do
-    if [ ! -e "$DIR/$mark.png" ] && grep -q "E2E-MARK $mark" "$DIR/app.txt"; then
+    if [ ! -e "$DIR/$mark.png" ] && grep -qE "E2E-MARK $mark\s*$" "$DIR/app.txt"; then
       "$ADB" -s "$DEVICE" exec-out screencap -p > "$DIR/$mark.png"
       echo "$(date +%T) $mark"
       [ "$mark" = "$GO" ] && touch "$DIR/go"
