@@ -808,7 +808,7 @@ export const FLOW_DB = {
   },
   'LV-RS-16': {
     writes: [
-      'lve.LeaveType (ApplyCutoffMinutes of Casual leave, then as it was)',
+      'lve.LeaveType (ApplyCutoffMinutes of Annual leave, then as it was)',
       'lve.LeaveApplication (insert, submit, cancel or delete)',
       ACTIVITY,
     ],
@@ -824,7 +824,7 @@ export const FLOW_DB = {
   },
   'LV-RS-17': {
     writes: [
-      'lve.LeaveType (ApplyCutoffMinutes of Casual leave, then as it was)',
+      'lve.LeaveType (ApplyCutoffMinutes of Annual leave, then as it was)',
       'lve.LeaveApplication (insert, submit, cancel)',
       ACTIVITY,
     ],

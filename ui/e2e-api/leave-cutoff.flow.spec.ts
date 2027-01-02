@@ -22,7 +22,7 @@ import { SESSION_FILE } from './session';
  * as the HR Administrator Su Myat Noe. HR may submit late for someone else but not for themselves, so both sides of the rule show
  * with one account.
  *
- * The tests change "Employees can apply" of Casual leave. What it was is read first and put back at the end (afterAll), also
+ * The tests change "Employees can apply" of Annual leave. What it was is read first and put back at the end (afterAll), also
  * when a test stops half-way; this run's leave is cancelled or deleted. No request is approved, so attendance and payroll do not
  * change. The days are chosen relative to today, so the tests do not depend on the date or the time they run.
  */
@@ -30,7 +30,8 @@ const MY_CODE = 'EMP002';
 const ME = 'Su Myat Noe (EMP002)';
 const OTHER_CODE = 'EMP006';
 const OTHER = 'Hnin Ei Phyu (EMP006)';
-const TYPE = /^Casual leave/i;
+/** Annual leave is granted up front. Casual leave accrues by the month: in January there is not a whole day of it. */
+const TYPE = /^Annual leave/i;
 
 requireWrites();
 test.describe.configure({ mode: 'serial' });
@@ -49,7 +50,7 @@ interface Application extends Versioned {
   reason: string | null;
 }
 
-/** Casual leave as the run found it, to put back at the end. */
+/** The leave type as the run found it, to put back at the end. */
 let before: LeaveType | null = null;
 
 async function get<T>(page: Page, path: string): Promise<T> {
@@ -58,7 +59,7 @@ async function get<T>(page: Page, path: string): Promise<T> {
   return answer.json;
 }
 
-const casualType = async (page: Page) =>
+const cutoffType = async (page: Page) =>
   (await get<LeaveType[]>(page, '/api/leave-types')).find((t) => TYPE.test(t.name))!;
 
 const applicationsOf = async (page: Page, query: string) =>
@@ -94,7 +95,7 @@ test.afterAll(async ({ browser }: { browser: Browser }, testInfo) => {
     await blockWebFonts(page);
     await page.goto('/leave/types');
     await loaded(page);
-    const type = await casualType(page);
+    const type = await cutoffType(page);
     if (type.applyCutoffMinutes !== before.applyCutoffMinutes) {
       const saved = await call(page, 'PUT', `/api/leave-types/${type.id}`, {
         ...type,
@@ -119,12 +120,12 @@ const range = (first: number, last: number) =>
     addDays(todayIso(), first + Math.sign(last - first) * i),
   );
 
-/** The first of `days` that is a working day on which every employee is free and has casual leave left. */
+/** The first of `days` that is a working day on which every employee is free and has annual leave left. */
 async function freeDay(page: Page, codes: string[], days: string[]): Promise<string | null> {
   const holidays = new Set(
     (await get<{ date: string }[]>(page, '/api/holidays')).map((h) => h.date),
   );
-  const { id: typeId } = await casualType(page);
+  const { id: typeId } = await cutoffType(page);
   const [from, to] = [days[0], days[days.length - 1]].sort();
   let free = days.filter(
     (d) => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()) && !holidays.has(d),
@@ -152,12 +153,12 @@ async function freeDay(page: Page, codes: string[], days: string[]): Promise<str
 
 const hours = (page: Page) => dialog(page).getByRole('spinbutton', { name: /^Hours/ });
 
-/** HR sets "Employees can apply" of Casual leave; `minutes` is what the server must store. */
+/** HR sets "Employees can apply" of Annual leave; `minutes` is what the server must store. */
 async function setCutoff(page: Page, option: string, minutes: number | null, inHours?: string) {
   await page.goto('/leave/types');
   await loaded(page);
-  before ??= await casualType(page);
-  if ((await casualType(page)).applyCutoffMinutes === minutes) return;
+  before ??= await cutoffType(page);
+  if ((await cutoffType(page)).applyCutoffMinutes === minutes) return;
   await page.locator('tr.type-row').filter({ hasText: before.name }).click();
   await dialogFocused(page);
   await dialog(page).getByRole('button', { name: 'Edit leave type' }).click();
@@ -167,8 +168,11 @@ async function setCutoff(page: Page, option: string, minutes: number | null, inH
   if (inHours) await hours(page).fill(inHours);
   else await expect(hours(page)).toHaveCount(0);
   await dialog(page).getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText(`Leave type "${before.name}" updated successfully.`)).toBeVisible();
-  expect((await casualType(page)).applyCutoffMinutes).toBe(minutes);
+  // The first save after the API started takes seconds.
+  await expect(page.getByText(`Leave type "${before.name}" updated successfully.`)).toBeVisible({
+    timeout: 15_000,
+  });
+  expect((await cutoffType(page)).applyCutoffMinutes).toBe(minutes);
 }
 
 /** Fills the request form for one day and sends it; returns the status of the submit call. */
@@ -211,21 +215,21 @@ test(
   'LV-RS-16: once the shift has started the day can no longer be requested, except through HR',
   flow(
     'LV-RS-16',
-    'The company wants leave requested before the shift starts. HR sets Casual leave to "Until the ' +
+    'The company wants leave requested before the shift starts. HR sets Annual leave to "Until the ' +
       'shift starts". A day that has passed is refused, and the message names the time it had to be ' +
       'requested by. A coming day is accepted. When an employee could not apply in time, HR submits ' +
       'the same past day for them. HR has no such exception for their own leave.',
   ),
   async ({ page }) => {
-    test.setTimeout(180_000);
-    await step('HR lets employees apply for casual leave until the shift starts', async () => {
+    test.setTimeout(300_000);
+    await step('HR lets employees apply for annual leave until the shift starts', async () => {
       await setCutoff(page, 'Until the shift starts', 0);
       await expect(dialog(page)).toHaveCount(0);
     });
     const past = await freeDay(page, [MY_CODE, OTHER_CODE], range(-1, -60));
     const coming = await freeDay(page, [MY_CODE], range(1, 60));
-    expect(past, 'a free working day in the last 60 days, with casual leave left').toBeTruthy();
-    expect(coming, 'a free working day in the next 60 days, with casual leave left').toBeTruthy();
+    expect(past, 'a free working day in the last 60 days, with annual leave left').toBeTruthy();
+    expect(coming, 'a free working day in the next 60 days, with annual leave left').toBeTruthy();
 
     await step(`A past day (${past}) of their own is refused`, () =>
       refused(page, past!, 'own past day', past!),
@@ -243,13 +247,13 @@ test(
   'LV-RS-17: the deadline moves with the hours HR sets, and no limit accepts the day',
   flow(
     'LV-RS-17',
-    'HR wants casual leave requested 7 days ahead and sets "Until some hours before the shift" to ' +
+    'HR wants annual leave requested 7 days ahead and sets "Until some hours before the shift" to ' +
       '168 hours. A day later this week is refused: it had to be requested a week before. More than ' +
       '7 days is not allowed, in the form and on the server. Without a limit the same day is accepted.',
   ),
   async ({ page }) => {
-    test.setTimeout(180_000);
-    await step('HR asks for casual leave 168 hours before the shift', () =>
+    test.setTimeout(300_000);
+    await step('HR asks for annual leave 168 hours before the shift', () =>
       setCutoff(page, 'Until some hours before the shift', -7 * 24 * 60, '168'),
     );
 
@@ -265,13 +269,13 @@ test(
       await hours(page).fill('169');
       await dialog(page).getByRole('button', { name: 'Save changes' }).click();
       await expect(hours(page)).toHaveAttribute('aria-invalid', 'true');
-      const type = await casualType(page);
+      const type = await cutoffType(page);
       const answer = await call(page, 'PUT', `/api/leave-types/${type.id}`, {
         ...type,
         applyCutoffMinutes: -10_081,
       });
       expect(answer.status, answer.text).toBe(400);
-      expect((await casualType(page)).applyCutoffMinutes).toBe(-10_080);
+      expect((await cutoffType(page)).applyCutoffMinutes).toBe(-10_080);
     });
 
     // Up to 6 days ahead, the time a week before the shift has passed whatever the time is now.
