@@ -290,19 +290,22 @@ class _DashboardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        // Roughly the real header's height, so the page does not jump far
-        // when the data arrives.
-        const ColoredBox(
-          color: AppColors.brand,
-          child: SafeArea(
-            bottom: false,
-            child: SizedBox(width: double.infinity, height: 440),
+    // A scroll view, so that a short screen cuts the cards off as it does on
+    // the real page instead of overflowing. It is a picture: never scrolled.
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      child: Column(
+        children: <Widget>[
+          // Roughly the real header's height, so the page does not jump far
+          // when the data arrives.
+          const ColoredBox(
+            color: AppColors.brand,
+            child: SafeArea(
+              bottom: false,
+              child: SizedBox(width: double.infinity, height: 440),
+            ),
           ),
-        ),
-        Expanded(
-          child: Transform.translate(
+          Transform.translate(
             offset: const Offset(0, -DashboardHeader.overlap),
             child: _Sheet(
               child: Column(
@@ -314,8 +317,8 @@ class _DashboardSkeleton extends StatelessWidget {
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,7 @@ import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
+import 'package:hr_employee_app/core/widgets/app_page_loader.dart';
 import 'package:hr_employee_app/features/announcements/domain/announcement.dart';
 import 'package:hr_employee_app/features/announcements/presentation/announcement_providers.dart';
 import 'package:hr_employee_app/features/attendance/domain/entities/attendance_location_policy.dart';
@@ -35,9 +38,13 @@ class _Repository implements DashboardRepository {
   Failure? failure;
   int reads = 0;
 
+  /// Holds the answer back, so the page stays on its first load.
+  Completer<void>? gate;
+
   @override
   Future<Result<DashboardSummary>> getSummary() async {
     reads++;
+    await gate?.future;
     return failure == null
         ? Result<DashboardSummary>.success(summary)
         : Result<DashboardSummary>.failure(failure!);
@@ -231,8 +238,12 @@ void main() {
       );
     });
 
-    Future<void> pump(WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1800, 6000);
+    Future<void> pump(
+      WidgetTester tester, {
+      Size size = const Size(600, 2000),
+      bool settle = true,
+    }) async {
+      tester.view.physicalSize = size * 3;
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       // Reduced motion: the punch button breathes forever otherwise, and
@@ -279,7 +290,11 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      if (settle) {
+        await tester.pumpAndSettle();
+      } else {
+        await tester.pump();
+      }
     }
 
     testWidgets('shows the day, the leave left and the unread count', (
@@ -383,5 +398,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Aye Chan Moe'), findsOneWidget);
     });
+
+    // A 360 x 806 phone less its navigation bar, and the same phone with the
+    // keyboard still closing after sign-in.
+    for (final Size size in const <Size>[Size(360, 742), Size(360, 642)]) {
+      testWidgets('the first load fits a ${size.width.round()} x '
+          '${size.height.round()} screen', (WidgetTester tester) async {
+        repository.gate = Completer<void>();
+        await pump(tester, size: size, settle: false);
+        expect(find.byType(AppPageLoader), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Lets the loader's timer go before the test ends.
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
   });
 }
