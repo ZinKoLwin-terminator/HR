@@ -21,6 +21,7 @@ internal static class LeaveServiceCollectionExtensions
         services.AddScoped<WorkingDayCalculator>();
         services.AddScoped<LeaveBalanceService>();
         services.AddScoped<LeaveApplicationRules>();
+        services.AddScoped<LeaveCutoffRule>();
         services.AddScoped<LeaveApplicationNumberGenerator>();
         services.AddScoped<ILeaveBalanceHandler, LeaveBalanceHandler>();
         services.AddScoped<ILeaveCalendarHandler, LeaveCalendarHandler>();

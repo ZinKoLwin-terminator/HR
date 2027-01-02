@@ -55,6 +55,7 @@ public sealed class LeaveSchemaMappingTests : IDisposable
         Assert.Equal("decimal(5,1)", Entity<LeaveType>().FindProperty("DefaultDaysPerYear")!.GetColumnType());
         Assert.Equal("decimal(5,1)", Entity<LeaveType>().FindProperty("MaxCarryForwardDays")!.GetColumnType());
         Assert.Equal("smallint", Entity<LeaveType>().FindProperty("MaxConsecutiveDays")!.GetColumnType());
+        Assert.Equal("smallint", Entity<LeaveType>().FindProperty("ApplyCutoffMinutes")!.GetColumnType());
         Assert.Equal("varchar(7)", Entity<LeaveType>().FindProperty("Color")!.GetColumnType());
         Assert.Equal("varchar(30)", Entity<LeaveType>().FindProperty("EligibleGender")!.GetColumnType());
         Assert.Equal(20, Entity<LeaveType>().FindProperty("Code")!.GetMaxLength());

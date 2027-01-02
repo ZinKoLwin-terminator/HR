@@ -26,6 +26,7 @@ internal sealed class LeaveTypeConfiguration : IEntityTypeConfiguration<LeaveTyp
         builder.Property(type => type.Description).HasMaxLength(300);
         builder.Property(type => type.DefaultDaysPerYear).HasColumnType("decimal(5,1)");
         builder.Property(type => type.MaxConsecutiveDays).HasColumnType("smallint");
+        builder.Property(type => type.ApplyCutoffMinutes).HasColumnType("smallint");
         builder.Property(type => type.MaxCarryForwardDays).HasColumnType("decimal(5,1)");
         builder.Property(type => type.Color).HasMaxLength(7).IsUnicode(false);
 

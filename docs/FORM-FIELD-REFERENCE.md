@@ -617,6 +617,7 @@ Permission: application တင်/ပြင်/submit/cancel `leave:Create`၊ a
 | Calendar colour | calendar အရောင် | | `#rrggbb` |
 | Paid leave | လစာရလား | | **ပိတ်ထားရင် Payroll မှာ UL အဖြစ် နှုတ်** |
 | Sandwich rule | အားလပ်ရက်ရဲ့ နှစ်ဖက်လုံး ခွင့်ယူရင် လစာမဲ့ ဖြစ်မလား | | Default ပိတ်။ **Paid leave ဖွင့်ထားမှ** အကျုံးဝင်။ ဘယ်ရက်တွေဆိုတာ `/leave/sandwich` က ဆုံးဖြတ် |
+| Employees can apply (+ Hours) | ဝန်ထမ်းက ဘယ်အချိန်အထိ တင်လို့ရလဲ (`applyCutoffMinutes`) | | Default အကန့်အသတ်မရှိ။ Shift စချိန်၊ ဒါမှမဟုတ် အဲဒီမတိုင်ခင်/ပြီး နာရီ (အများဆုံး ၁၆၈)။ ကျော်ရင် Submit မှာ `"… must be requested before 09:00 on 02/01/2027."`။ Afternoon half day က ဒုတိယပိုင်း စချိန်ကနေ တွက်။ HR က တခြားသူအတွက် နောက်ကျလည်း တင်ပေးနိုင် |
 | Supporting document required | စာရွက်လိုလား | | Submit မလုပ်ခင် လို |
 | Unused days carry forward | နောက်နှစ်ရွှေ့မလား | | မသုံးရသေးတဲ့ရက်ကို အောက်က အများဆုံးရက်အထိ နောက်နှစ် balance ထဲ ပေါင်း |
 | Maximum carry-forward days | ရွှေ့လို့ရတဲ့ အများဆုံး | * | 0–365၊ **တစ်နှစ်ရက်ထက် မကျော်ရ**: `"Carry-forward days cannot exceed the yearly entitlement."` |

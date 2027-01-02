@@ -29,6 +29,7 @@ import {
   LeavePolicyDataService,
   LeaveTypeDataService,
 } from '../../core/services/data/leave-data.services';
+import { ADMIN_ROLE_NAME } from '../../core/models/settings.models';
 import { holidayAppliesTo, holidayDatesFor } from '../../core/utilities/holiday-scope';
 import {
   balanceAsOf as balanceAsOfDate,
@@ -38,6 +39,7 @@ import {
   monthsBetween,
   resolveEntitlement,
 } from '../../core/utilities/leave-balance';
+import { MAX_APPLY_CUTOFF_MINUTES, leaveDeadline } from '../../core/utilities/leave-cutoff';
 import {
   SandwichDaysOff,
   SandwichSpan,
@@ -54,14 +56,18 @@ import {
   addDays,
   countWorkingDays,
   dayOfWeek,
+  eachDay,
   endOfMonth,
+  nowTime,
   todayIso,
 } from '../../shared/utilities/date.util';
 import { matchesEqualityFilters, paginate, sortItems } from '../../shared/utilities/query.util';
 import {
   AttendanceRecordMockService,
   HolidayMockService,
+  ShiftMockService,
 } from '../attendance/attendance-mock.services';
+import { ShiftAssignmentMockService } from '../attendance/shift-assignment-mock.service';
 import { EmployeeMockService } from '../employees/employee-mock.service';
 import { InMemoryCrudService } from '../in-memory-crud.service';
 import { mockError, mockResponse } from '../mock-response';
@@ -71,6 +77,9 @@ import {
   DepartmentMockService,
 } from '../organization/organization-mock.services';
 import { SandwichLeaveRuleMockService } from './sandwich-leave-rule-mock.service';
+
+/** Roles that may submit late for someone else (the API: leave:Approve with employees:Edit). */
+const HR_ROLES: readonly string[] = [ADMIN_ROLE_NAME, 'HR Officer'];
 
 const DAY_STATUSES_TO_REPLACE = new Set(['Present', 'Late', 'Absent', 'Half Day']);
 
@@ -118,6 +127,11 @@ export class LeaveTypeMockService
     if (candidate.sandwichRule && !candidate.isPaid) {
       this.validationError('Unpaid leave cannot follow the sandwich rule.', {
         sandwichRule: 'Only for paid leave.',
+      });
+    }
+    if (Math.abs(candidate.applyCutoffMinutes ?? 0) > MAX_APPLY_CUTOFF_MINUTES) {
+      this.validationError('The apply cutoff must be within 7 days of the shift start.', {
+        applyCutoffMinutes: 'Must be within 7 days of the shift start.',
       });
     }
     if (candidate.maxConsecutiveDays < 1) {
@@ -448,9 +462,41 @@ export class LeaveApplicationMockService
           `Insufficient ${type.name} balance: ${application.days} day(s) requested, ${available} available.`,
         );
       }
+      this.ensureInTime(application, employee, type);
       const submitted = this.change(id, { status: 'Submitted', appliedOn: todayIso() });
       this.activity.record('leave', `${application.applicationNo} submitted for approval`);
       return submitted;
+    });
+  }
+
+  /** The type's apply cutoff. HR may submit late for someone else, not for themselves (as in the API). */
+  private ensureInTime(
+    application: DatedLeaveApplication,
+    employee: Employee,
+    type: LeaveType,
+  ): void {
+    const cutoff = type.applyCutoffMinutes ?? null;
+    const user = this.user.current();
+    const forSomeoneElse = user.employeeId !== employee.id;
+    if (cutoff === null || (forSomeoneElse && user.roles.some((r) => HR_ROLES.includes(r)))) {
+      return;
+    }
+    const schedule = this.injector.get(ShiftAssignmentMockService);
+    const counted = eachDay(application.startDate, application.endDate).filter(
+      (day) => this.workingDays(day, day, employee.id) > 0,
+    );
+    const day =
+      counted.find((d) => schedule.scheduledDay(employee, d).isWorkDay) ??
+      counted[0] ??
+      application.startDate;
+    const shiftId = schedule.scheduledDay(employee, day).shiftId ?? employee.shiftId;
+    const shift = shiftId === null ? null : this.injector.get(ShiftMockService).findById(shiftId);
+    if (!shift) return;
+    const { date, time } = leaveDeadline(day, shift, application.halfDayPeriod ?? null, cutoff);
+    if (`${todayIso()} ${nowTime()}` < `${date} ${time}`) return;
+    const until = `${time} on ${date.split('-').reverse().join('/')}`;
+    this.validationError(`${type.name} must be requested before ${until}.`, {
+      startDate: `Too late: apply before ${until}.`,
     });
   }
 

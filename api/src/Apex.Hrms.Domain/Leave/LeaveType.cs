@@ -19,7 +19,8 @@ public sealed record LeaveTypeDetails(
     decimal MaxCarryForwardDays,
     string Color,
     Gender? EligibleGender,
-    bool SandwichRule = false)
+    bool SandwichRule = false,
+    short? ApplyCutoffMinutes = null)
 {
     /// <summary>Trims text, upper-cases the code and turns blank optional text into null. Idempotent.</summary>
     public LeaveTypeDetails Normalized() => this with
@@ -34,6 +35,9 @@ public sealed record LeaveTypeDetails(
 /// <summary>A kind of leave (lve.LeaveType), for example Annual or Medical leave.</summary>
 public sealed class LeaveType : CodedRecord
 {
+    /// <summary>The apply cutoff is at most 7 days before or after the shift starts.</summary>
+    public const short MaxApplyCutoffMinutes = 7 * 24 * 60;
+
     public const string InvalidColorMessage = "Use a colour like #3f6fd8.";
 
     private LeaveType()
@@ -66,6 +70,12 @@ public sealed class LeaveType : CodedRecord
     /// Leave of this type on both sides of days off can become unpaid (see <see cref="SandwichLeaveRule"/>). Only a paid type has it.
     /// </summary>
     public bool SandwichRule { get; private set; }
+
+    /// <summary>
+    /// Employees must submit leave of this type before the shift starts plus this many minutes; negative is before the start,
+    /// null is no limit (see <see cref="LeaveCutoff"/>).
+    /// </summary>
+    public short? ApplyCutoffMinutes { get; private set; }
 
     /// <summary>True when the colour is "#" followed by six hexadecimal digits (as CK_LeaveType_Color).</summary>
     public static bool IsValidColor(string? color) =>
@@ -109,6 +119,11 @@ public sealed class LeaveType : CodedRecord
                 "sandwichRule",
                 "Only for paid leave.",
                 "Unpaid leave is deducted already, so the sandwich rule does not apply to it.")
+            .AddIf(
+                normalized.ApplyCutoffMinutes is < -MaxApplyCutoffMinutes or > MaxApplyCutoffMinutes,
+                "applyCutoffMinutes",
+                "Must be within 7 days of the shift start.",
+                "The apply cutoff must be within 7 days of the shift start.")
             .AddIf(!IsValidColor(normalized.Color), "color", InvalidColorMessage);
         return violations.ToResult();
     }
@@ -135,6 +150,7 @@ public sealed class LeaveType : CodedRecord
         Color = normalized.Color;
         EligibleGender = normalized.EligibleGender;
         SandwichRule = normalized.SandwichRule;
+        ApplyCutoffMinutes = normalized.ApplyCutoffMinutes;
         return Result.Success();
     }
 }

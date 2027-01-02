@@ -578,7 +578,7 @@ schema has no balance table): they are worked out from the leave applications on
 | `POST /api/leave-applications` | `leave:Create` | `{ employeeId, leaveTypeId, startDate?, endDate?, halfDay, halfDayPeriod?, reason?, documentName? }` | `201` + `Location`, a **Draft**. A draft may leave out the dates (both or neither) and the reason; `halfDayPeriod` is `Morning` or `Afternoon` for a half day |
 | `PUT /api/leave-applications/{id}` | `leave:Edit` | the same fields + `rowVersion` | `LeaveApplicationDto`; drafts only (`409` otherwise) |
 | `DELETE /api/leave-applications/{id}` | `leave:Delete` | `{ rowVersion }` | `204`; drafts only (`409` otherwise) |
-| `POST /api/leave-applications/{id}/submit` | `leave:Create` | `{ rowVersion }` | Draft to Submitted; needs the dates (`400` on `startDate`), a working day and a reason (`400` on `reason`) |
+| `POST /api/leave-applications/{id}/submit` | `leave:Create` | `{ rowVersion }` | Draft to Submitted; needs the dates (`400` on `startDate`), a working day and a reason (`400` on `reason`). Refused (`400` on `startDate`) from the type's apply cutoff on, except for HR submitting for someone else |
 | `POST /api/leave-applications/{id}/approve` | `leave:Approve` | `{ rowVersion, remarks? }` | Submitted to Approved; remarks optional (default `Approved.`) |
 | `POST /api/leave-applications/{id}/reject` | `leave:Approve` | `{ rowVersion, remarks }` | Submitted to Rejected; remarks required (`400` on `remarks`) |
 | `POST /api/leave-applications/{id}/cancel` | `leave:Create` | `{ rowVersion, remarks? }` | Submitted, or Approved leave that has not started, to Cancelled (default remarks `Cancelled.`) |
@@ -598,7 +598,8 @@ documentName, status, appliedOn, approverId, actionedByName, actionedOn, approve
 and `reason` are null only for a draft saved without them (then `days` is 0); `halfDayPeriod` is null for a full day and
 for a half day recorded without its half. `unpaidDays` is `[{ date, outcome, reason, waivedByName, waivedOn }]` with the outcome
 `Unpaid`, `Waived` or `MonthClosed` (reference: `docs/modules/sandwich-leave.md`); `LeaveTypeDto.sandwichRule` says whether a
-type follows the rule.
+type follows the rule. `LeaveTypeDto.applyCutoffMinutes` is how many minutes after the shift start (negative: before) employees
+may still submit, -10080 to 10080, null for no limit; a `PUT` without it clears it.
 
 * **No unpaged application list:** `GET /api/leave-applications` answers `405` (applications carry reasons, sometimes
   medical). Leave types and policies keep the plain list like the organization resources.

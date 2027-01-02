@@ -21,6 +21,8 @@ CREATE TABLE [lve].[LeaveType]
     [RowVersion]          rowversion     NOT NULL,
     -- 1: leave of this type on both sides of days off can become unpaid (lve.SandwichLeaveRule). Last, so adding it needs no table rebuild.
     [SandwichRule]        bit            NOT NULL CONSTRAINT [DF_LeaveType_SandwichRule] DEFAULT (0),
+    -- Employees must submit leave of this type before the shift starts plus this many minutes (negative: before the start). NULL: no limit.
+    [ApplyCutoffMinutes]  smallint       NULL,
     CONSTRAINT [PK_LeaveType] PRIMARY KEY CLUSTERED ([Id]),
     CONSTRAINT [UQ_LeaveType_Code] UNIQUE ([Code]),
     CONSTRAINT [CK_LeaveType_Code] CHECK ([Code] LIKE N'[A-Z0-9]%' COLLATE Latin1_General_BIN2 AND [Code] NOT LIKE N'%[^A-Z0-9-]%' COLLATE Latin1_General_BIN2),
@@ -31,5 +33,7 @@ CREATE TABLE [lve].[LeaveType]
     CONSTRAINT [CK_LeaveType_EligibleGender] CHECK ([EligibleGender] IN ('Male', 'Female', 'Other')),
     -- Unpaid leave is deducted already.
     CONSTRAINT [CK_LeaveType_SandwichRule] CHECK ([SandwichRule] = 0 OR [IsPaid] = 1),
+    -- At most 7 days before or after.
+    CONSTRAINT [CK_LeaveType_ApplyCutoffMinutes] CHECK ([ApplyCutoffMinutes] BETWEEN -10080 AND 10080),
     CONSTRAINT [CK_LeaveType_Status] CHECK ([Status] IN ('Active', 'Inactive'))
 );
