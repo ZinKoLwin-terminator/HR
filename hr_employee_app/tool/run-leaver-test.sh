@@ -16,7 +16,7 @@ set -u
 
 # run-sandwich-test.sh and run-cutoff-test.sh run their own suite through this script. MARKS are the steps to take a picture of; at GO the HR side acts.
 case ${SUITE:=leaver} in
-  leaver) ID=MOB-LV-01 TEST=leaver_test HOST_TEST=EmulatorLeaverHost GO=signed-in MARKS="signed-in resigned signed-out login-refused login-my login-refused-my" ;;
+  leaver) ID=MOB-LV-01 TEST=leaver_test HOST_TEST=EmulatorLeaverHost GO=signed-in MARKS="change-my change-refused-my change-forgot-my signed-in resigned signed-out login-refused login-my login-refused-my forgot-my forgot-empty-my reset-my" ;;
   sandwich) ID=MOB-SW-01 TEST=sandwich_leave_test HOST_TEST=EmulatorSandwichHost GO=unpaid MARKS="warned warned-my approver approver-my team team-my leave-my types-my requests requests-my unpaid-my unpaid kept-paid kept-paid-my" ;;
   cutoff) ID=MOB-CO-01 TEST=leave_cutoff_test HOST_TEST=EmulatorCutoffHost GO=too-late MARKS="too-late accepted in-time in-time-my past-day" ;;
   *) echo "Unknown suite '$SUITE'."; exit 1 ;;

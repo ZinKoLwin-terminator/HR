@@ -461,6 +461,8 @@ class E2eApp {
       'the keyboard to close',
       () => tester.view.viewInsets.bottom == 0,
     );
+    // A button at the foot of the screen moves down with the keyboard.
+    await settle();
   }
 
   /// Fills the date picker that [opener] opens, by its text field.
@@ -547,15 +549,17 @@ class E2eApp {
       matching: find.byType(Text),
     );
     bool isShown() => find.textContaining(part).evaluate().isNotEmpty;
+    final Set<String> others = <String>{};
     final Stopwatch clock = Stopwatch()..start();
     while (!isShown()) {
       if (clock.elapsed > _patience) {
-        fail('Waited for the message "$part".');
+        fail('Waited for the message "$part", saw $others.');
       }
       final Iterable<Element> shown = bar.evaluate();
       if (shown.isNotEmpty) {
         final String? text = (shown.first.widget as Text).data;
         if (text != null && !text.contains(part)) {
+          others.add(text);
           // An older message may still be leaving.
           await settle();
           if (!isShown() && clock.elapsed > const Duration(seconds: 6)) {
@@ -600,6 +604,12 @@ class E2eApp {
       await tester.pump(const Duration(milliseconds: 300));
     }
     await tapText(label);
+  }
+
+  /// Opens a page that only a link from outside the app leads to.
+  Future<void> openLink(String route, Map<String, String> query) async {
+    _container.read(routerProvider).goNamed(route, queryParameters: query);
+    await settle();
   }
 
   /// Leaves whatever is open and shows the dashboard again.

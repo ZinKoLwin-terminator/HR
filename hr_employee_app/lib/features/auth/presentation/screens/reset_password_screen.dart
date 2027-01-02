@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/validators/validators.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
 import 'package:hr_employee_app/core/widgets/app_text_field.dart';
@@ -76,7 +77,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     if (succeeded) {
       AppSnackBar.success(
         context,
-        'Password updated. Sign in with your new password.',
+        context.tr('Password updated. Sign in with your new password.'),
       );
       // Replace rather than push: the reset link is now spent, so there is
       // nothing to come back to.
@@ -84,7 +85,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       return;
     }
     if (state.failureOrNull != null) {
-      AppSnackBar.failure(context, state.failureOrNull!);
+      AppSnackBar.error(context, context.tr(state.failureOrNull!.message));
     }
   }
 
@@ -93,13 +94,17 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     final SubmissionState submission = ref.watch(
       resetPasswordControllerProvider,
     );
+    String? inLanguage(String? message) =>
+        message == null ? null : context.tr(message);
     final bool isLinkUsable =
         widget.token.isNotEmpty && widget.email.isNotEmpty;
 
     if (!isLinkUsable) {
       return AuthScaffold(
-        title: 'This link is incomplete',
-        subtitle: 'Open the link from your email again, or request a new one.',
+        title: context.tr('This link is incomplete'),
+        subtitle: context.tr(
+          'Open the link from your email again, or request a new one.',
+        ),
         footer: const AuthSupportFooter(),
         child: _InvalidLink(
           onRequestNew: () => context.goNamed(RouteNames.forgotPassword),
@@ -108,8 +113,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     }
 
     return AuthScaffold(
-      title: 'Choose a new password',
-      subtitle: 'Setting a new password for ${widget.email}.',
+      title: context.tr('Choose a new password'),
+      subtitle: context.tr('Setting a new password for {0}.', <Object>[
+        widget.email,
+      ]),
       footer: const AuthSupportFooter(),
       child: Form(
         key: _formKey,
@@ -117,12 +124,13 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             AppPasswordField(
-              label: 'New password',
+              label: context.tr('New password'),
               controller: _passwordController,
               isEnabled: !submission.isSubmitting,
               textInputAction: TextInputAction.next,
-              validator: Validators.newPassword,
-              errorText: submission.errorFor('newPassword'),
+              validator: (String? value) =>
+                  inLanguage(Validators.newPassword(value)),
+              errorText: inLanguage(submission.errorFor('newPassword')),
               autofillHints: const <String>[AutofillHints.newPassword],
             ),
             Gap.sm,
@@ -130,19 +138,20 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
             Gap.lg,
 
             AppPasswordField(
-              label: 'Confirm new password',
+              label: context.tr('Confirm new password'),
               controller: _confirmController,
               isEnabled: !submission.isSubmitting,
               textInputAction: TextInputAction.done,
-              validator: (String? value) =>
-                  Validators.confirmPassword(value, _passwordController.text),
+              validator: (String? value) => inLanguage(
+                Validators.confirmPassword(value, _passwordController.text),
+              ),
               onFieldSubmitted: (_) => _submit(),
             ),
             Gap.xl,
 
             AuthPrimaryButton(
-              label: 'Update password',
-              loadingLabel: 'Updating…',
+              label: context.tr('Update password'),
+              loadingLabel: context.tr('Updating…'),
               isSubmitting: submission.isSubmitting,
               onPressed: _submit,
             ),
@@ -172,8 +181,8 @@ class _InvalidLink extends StatelessWidget {
         const Center(child: Icon(Icons.link_off_rounded, size: 48)),
         Gap.xl,
         AuthPrimaryButton(
-          label: 'Request a new link',
-          loadingLabel: 'Sending…',
+          label: context.tr('Request a new link'),
+          loadingLabel: context.tr('Sending…'),
           isSubmitting: false,
           onPressed: onRequestNew,
         ),

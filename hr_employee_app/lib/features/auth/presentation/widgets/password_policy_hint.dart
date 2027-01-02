@@ -1,6 +1,7 @@
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/constants/app_constants.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// States the password rules up front.
@@ -25,8 +26,10 @@ class PasswordPolicyHint extends StatelessWidget {
         Gap.wXs,
         Expanded(
           child: Text(
-            'At least ${ValidationRules.minPasswordLength} characters, '
-            'including a letter and a number.',
+            context.tr(
+              'At least {0} characters, including a letter and a number.',
+              <Object>[ValidationRules.minPasswordLength],
+            ),
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: palette.textTertiary),
           ),

@@ -7,6 +7,7 @@ import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/constants/app_constants.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/validators/validators.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
@@ -100,27 +101,32 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
     final SubmissionState state = ref.read(changePasswordControllerProvider);
     if (succeeded) {
-      AppSnackBar.success(context, 'Your password has been changed.');
+      AppSnackBar.success(
+        context,
+        context.tr('Your password has been changed.'),
+      );
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).pop();
       }
       return;
     }
     if (state.failureOrNull != null) {
-      AppSnackBar.failure(context, state.failureOrNull!);
+      AppSnackBar.error(context, context.tr(state.failureOrNull!.message));
     }
   }
 
-  /// The reset-link flow lives on the sign-in screens, which a signed-in
+  /// The forgot-password flow lives on the sign-in screens, which a signed-in
   /// user cannot reach; so this signs out first, then opens it.
   Future<void> _forgotCurrent() async {
     final bool confirmed = await ConfirmDialog.show(
       context,
-      title: 'Reset your password?',
-      message:
-          'You will be signed out, and can then ask for a reset link to be '
-          'emailed to you.',
-      confirmLabel: 'Sign out and reset',
+      title: context.tr('Reset your password?'),
+      message: context.tr(
+        'You will be signed out, and can then ask an administrator to set a '
+        'new password for you.',
+      ),
+      confirmLabel: context.tr('Sign out and reset'),
+      cancelLabel: context.tr('Cancel'),
       icon: Icons.lock_reset_rounded,
     );
     if (!confirmed || !mounted) {
@@ -139,6 +145,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     final AppConfig config = ref.watch(appConfigProvider);
     final bool isBusy = submission.isSubmitting;
     final _PasswordCheck check = _check;
+    String? inLanguage(String? message) =>
+        message == null ? null : context.tr(message);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -170,33 +178,37 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                           padding: AppSpacing.screenPadding,
                           children: <Widget>[
                             if (widget.isForced) ...<Widget>[
-                              const _Note(
+                              _Note(
                                 icon: Icons.priority_high_rounded,
-                                text:
-                                    'Your account is on a temporary password. '
-                                    'Set a new one to continue.',
+                                text: context.tr(
+                                  'Your account is on a temporary password. '
+                                  'Set a new one to continue.',
+                                ),
                                 isWarning: true,
                               ),
                               Gap.sm,
                             ],
-                            const _Note(
+                            _Note(
                               icon: Icons.smartphone_rounded,
-                              text:
-                                  'You stay signed in on this phone. Other '
-                                  'devices will be signed out.',
+                              text: context.tr(
+                                'You stay signed in on this phone. Other '
+                                'devices will be signed out.',
+                              ),
                             ),
                             Gap.md,
                             _FormCard(
                               children: <Widget>[
                                 AppPasswordField(
-                                  label: 'Current password',
+                                  label: context.tr('Current password'),
                                   controller: _currentController,
                                   isRequired: false,
                                   isEnabled: !isBusy,
                                   textInputAction: TextInputAction.next,
-                                  validator: Validators.loginPassword,
-                                  errorText: submission.errorFor(
-                                    'currentPassword',
+                                  validator: (String? value) => inLanguage(
+                                    Validators.loginPassword(value),
+                                  ),
+                                  errorText: inLanguage(
+                                    submission.errorFor('currentPassword'),
                                   ),
                                 ),
                                 Padding(
@@ -209,14 +221,16 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                                   ),
                                 ),
                                 AppPasswordField(
-                                  label: 'New password',
+                                  label: context.tr('New password'),
                                   controller: _newController,
                                   isRequired: false,
                                   isEnabled: !isBusy,
                                   textInputAction: TextInputAction.next,
                                   // No live error here: the checklist below
                                   // says the same thing, without the red.
-                                  errorText: submission.errorFor('newPassword'),
+                                  errorText: inLanguage(
+                                    submission.errorFor('newPassword'),
+                                  ),
                                   autofillHints: const <String>[
                                     AutofillHints.newPassword,
                                   ],
@@ -225,18 +239,20 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                                 _StrengthMeter(check: check),
                                 Gap.sm,
                                 _Rule(
-                                  label:
-                                      'At least '
-                                      '${ValidationRules.minPasswordLength} '
-                                      'characters',
+                                  label: context.tr(
+                                    'At least {0} characters',
+                                    <Object>[ValidationRules.minPasswordLength],
+                                  ),
                                   isMet: check.isLongEnough,
                                 ),
                                 _Rule(
-                                  label: 'A letter and a number',
+                                  label: context.tr('A letter and a number'),
                                   isMet: check.hasLetterAndNumber,
                                 ),
                                 _Rule(
-                                  label: 'Different from your current password',
+                                  label: context.tr(
+                                    'Different from your current password',
+                                  ),
                                   isMet: check.isDifferent,
                                 ),
                                 Gap.lg,
@@ -261,8 +277,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                                   style: TextButton.styleFrom(
                                     foregroundColor: AppColors.link,
                                   ),
-                                  child: const Text(
-                                    'Forgot your current password?',
+                                  child: Text(
+                                    context.tr('Forgot your current password?'),
                                   ),
                                 ),
                               ),
@@ -357,10 +373,10 @@ class _StrengthMeter extends StatelessWidget {
     final int score = check.score;
     final (String word, Color colour) = switch (score) {
       0 => ('', palette.border),
-      1 => ('Too short', palette.danger),
-      2 => ('Fair', palette.warning),
-      3 => ('Good', AppColors.accent),
-      _ => ('Strong', palette.success),
+      1 => (context.tr('Too short'), palette.danger),
+      2 => (context.tr('Fair'), palette.warning),
+      3 => (context.tr('Good'), AppColors.accent),
+      _ => (context.tr('Strong'), palette.success),
     };
 
     return Column(
@@ -386,7 +402,7 @@ class _StrengthMeter extends StatelessWidget {
         if (word.isNotEmpty) ...<Widget>[
           Gap.xs,
           Text(
-            'Strength: $word',
+            context.tr('Strength: {0}', <Object>[word]),
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: score == 1 ? palette.textTertiary : colour,
               fontWeight: FontWeight.w700,
@@ -410,7 +426,7 @@ class _Rule extends StatelessWidget {
     final AppPalette palette = context.palette;
 
     return Semantics(
-      label: '$label, ${isMet ? 'done' : 'not yet'}',
+      label: '$label, ${isMet ? context.tr('done') : context.tr('not yet')}',
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.only(top: 6),
@@ -467,7 +483,7 @@ class _ConfirmField extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Widget field = AppPasswordField(
-      label: 'Confirm new password',
+      label: context.tr('Confirm new password'),
       controller: controller,
       isRequired: false,
       isEnabled: isEnabled,
@@ -520,7 +536,9 @@ class _MatchLine extends StatelessWidget {
           ),
           Gap.wSm,
           Text(
-            isMatching ? 'Passwords match' : 'Passwords do not match yet',
+            isMatching
+                ? context.tr('Passwords match')
+                : context.tr('Passwords do not match yet'),
             style: Theme.of(context).textTheme.labelSmall
                 ?.copyWith(color: colour, fontWeight: FontWeight.w700),
           ),
@@ -577,14 +595,14 @@ class _Header extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      'Change password',
+                      context.tr('Change password'),
                       style: textStyles.titleLarge?.copyWith(
                         color: onBrand,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     Text(
-                      'Keep your account secure',
+                      context.tr('Keep your account secure'),
                       style: textStyles.bodySmall?.copyWith(
                         color: onBrand.withValues(alpha: 0.72),
                       ),
@@ -691,8 +709,8 @@ class _UpdateBar extends StatelessWidget {
         top: false,
         minimum: EdgeInsets.all(AppSpacing.md),
         child: AppButton(
-          label: 'Update password',
-          loadingLabel: 'Updating…',
+          label: context.tr('Update password'),
+          loadingLabel: context.tr('Updating…'),
           isLoading: isBusy,
           isEnabled: isEnabled,
           onPressed: onPressed,

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/validators/validators.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
 import 'package:hr_employee_app/core/widgets/app_snackbar.dart';
@@ -59,7 +60,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     }
     final SubmissionState state = ref.read(forgotPasswordControllerProvider);
     if (state.failureOrNull != null) {
-      AppSnackBar.failure(context, state.failureOrNull!);
+      AppSnackBar.error(context, context.tr(state.failureOrNull!.message));
     }
   }
 
@@ -68,26 +69,30 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     final SubmissionState submission = ref.watch(
       forgotPasswordControllerProvider,
     );
+    String? inLanguage(String? message) =>
+        message == null ? null : context.tr(message);
 
     if (submission.isSuccess) {
-      return const AuthScaffold(
-        title: 'Request sent',
+      return AuthScaffold(
+        title: context.tr('Request sent'),
         // Worded so it is true whether or not the details match an account —
         // the API deliberately does not reveal which, and neither does this
         // screen.
-        subtitle:
-            'An administrator will set a new password for you and give it to '
-            'you. Use it to sign in, then change it from your profile.',
-        footer: AuthSupportFooter(),
-        child: _SentConfirmation(),
+        subtitle: context.tr(
+          'An administrator will set a new password for you and give it to '
+          'you. Use it to sign in, then change it from your profile.',
+        ),
+        footer: const AuthSupportFooter(),
+        child: const _SentConfirmation(),
       );
     }
 
     return AuthScaffold(
-      title: 'Forgot your password?',
-      subtitle:
-          'Enter your employee ID or the phone number on your HR record. An '
-          'administrator will set a new password for you.',
+      title: context.tr('Forgot your password?'),
+      subtitle: context.tr(
+        'Enter your employee ID or the phone number on your HR record. An '
+        'administrator will set a new password for you.',
+      ),
       footer: const AuthSupportFooter(),
       child: Form(
         key: _formKey,
@@ -95,25 +100,27 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             AppTextField(
-              label: 'Employee ID or phone number',
+              label: context.tr('Employee ID or phone number'),
               controller: _identifierController,
-              hint: 'e.g. YN0001 or 09xxxxxxxxx',
+              hint: context.tr('e.g. YN0001 or 09xxxxxxxxx'),
               isRequired: true,
               prefixIcon: Icons.badge_outlined,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.done,
               isEnabled: !submission.isSubmitting,
-              validator: (String? value) => Validators.required(
-                value,
-                field: 'Employee ID or phone number',
+              validator: (String? value) => inLanguage(
+                Validators.required(
+                  value,
+                  field: 'Employee ID or phone number',
+                ),
               ),
-              errorText: submission.errorFor('identifier'),
+              errorText: inLanguage(submission.errorFor('identifier')),
               onFieldSubmitted: (_) => _submit(),
             ),
             Gap.xl,
             AuthPrimaryButton(
-              label: 'Request password reset',
-              loadingLabel: 'Sending…',
+              label: context.tr('Request password reset'),
+              loadingLabel: context.tr('Sending…'),
               isSubmitting: submission.isSubmitting,
               onPressed: _submit,
             ),
@@ -160,13 +167,15 @@ class _SentConfirmation extends StatelessWidget {
         ),
         Gap.lg,
         Text(
-          'Not sure when it will be ready? Ask your HR administrator.',
+          context.tr(
+            'Not sure when it will be ready? Ask your HR administrator.',
+          ),
           style: textStyles.bodyMedium,
           textAlign: TextAlign.center,
         ),
         Gap.xl,
         AppButton.secondary(
-          label: 'Back to sign in',
+          label: context.tr('Back to sign in'),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ],

@@ -454,4 +454,74 @@ const Map<String, String> stringsMy = <String, String>{
   'The request timed out. Please try again.':
       'အချိန်ကြာလွန်းသွားသည်။ ထပ်စမ်းပါ။',
   'The server is temporarily unavailable.': 'Server ကို ယာယီ သုံး၍မရပါ။',
+
+  // Forgot password
+  'Forgot your password?': 'စကားဝှက် မေ့နေပါသလား?',
+  'Enter your employee ID or the phone number on your HR record. An administrator will set a new password for you.': 'ဝန်ထမ်းအမှတ် (သို့) HR တွင် မှတ်ထားသော ဖုန်းနံပါတ် ရေးပါ။ Admin က စကားဝှက်အသစ် သတ်မှတ်ပေးပါမည်။',
+  'Employee ID or phone number': 'ဝန်ထမ်းအမှတ် (သို့) ဖုန်းနံပါတ်',
+  'e.g. YN0001 or 09xxxxxxxxx': 'ဥပမာ YN0001 (သို့) 09xxxxxxxxx',
+  'Employee ID or phone number is required.':
+      'ဝန်ထမ်းအမှတ် (သို့) ဖုန်းနံပါတ် ရေးပါ။',
+  'Request password reset': 'စကားဝှက်အသစ် တောင်းရန်',
+  'Sending…': 'ပို့နေသည်…',
+  'An administrator will set a new password for you and give it to you. Use it to sign in, then change it from your profile.': 'Admin က စကားဝှက်အသစ် သတ်မှတ်ပြီး သင့်ကို ပေးပါမည်။ ၎င်းဖြင့် ဝင်ပြီးနောက် ကိုယ်ရေး စာမျက်နှာတွင် ပြောင်းပါ။',
+  'Not sure when it will be ready? Ask your HR administrator.':
+      'ဘယ်တော့ရမည် မသေချာပါက HR ကို မေးပါ။',
+  'Back to sign in': 'အကောင့်ဝင်ရန် ပြန်သွားမည်',
+  'Enter your employee code or phone number.':
+      'ဝန်ထမ်းအမှတ် (သို့) ဖုန်းနံပါတ် ရေးပါ။',
+
+  // Change password
+  'Keep your account secure': 'သင့်အကောင့်ကို လုံခြုံအောင် ထားပါ',
+  'Your account is on a temporary password. Set a new one to continue.':
+      'ယာယီစကားဝှက် သုံးနေပါသည်။ ဆက်သုံးရန် အသစ်ပြောင်းပါ။',
+  'You stay signed in on this phone. Other devices will be signed out.':
+      'ဤဖုန်းတွင် ဆက်ဝင်ထားပါမည်။ အခြားစက်များမှ အကောင့်ထွက်သွားပါမည်။',
+  'Current password': 'လက်ရှိ စကားဝှက်',
+  'New password': 'စကားဝှက်အသစ်',
+  'Confirm new password': 'စကားဝှက်အသစ် ထပ်ရေးပါ',
+  'At least {0} characters': 'အနည်းဆုံး {0} လုံး',
+  'A letter and a number': 'အင်္ဂလိပ်စာလုံးနှင့် ဂဏန်း ပါရမည်',
+  'Different from your current password': 'လက်ရှိစကားဝှက်နှင့် မတူရ',
+  'Strength: {0}': 'ခိုင်ခံ့မှု: {0}',
+  'Too short': 'တိုလွန်းသည်',
+  'Fair': 'အသင့်အတင့်',
+  'Good': 'ကောင်းသည်',
+  'Strong': 'ခိုင်ခံ့သည်',
+  'done': 'ပြည့်စုံပြီ',
+  'not yet': 'မပြည့်စုံသေး',
+  'Passwords match': 'စကားဝှက် ၂ ခု တူပါသည်',
+  'Passwords do not match yet': 'စကားဝှက် ၂ ခု မတူသေးပါ',
+  'Forgot your current password?': 'လက်ရှိစကားဝှက် မေ့နေပါသလား?',
+  'Update password': 'စကားဝှက် ပြောင်းမည်',
+  'Updating…': 'ပြောင်းနေသည်…',
+  'Your password has been changed.': 'စကားဝှက် ပြောင်းပြီးပါပြီ။',
+  'Reset your password?': 'စကားဝှက်အသစ် တောင်းမလား?',
+  'You will be signed out, and can then ask an administrator to set a new password for you.': 'အကောင့်ထွက်သွားပါမည်။ ထို့နောက် admin ကို စကားဝှက်အသစ် သတ်မှတ်ပေးရန် တောင်းနိုင်ပါသည်။',
+  'Sign out and reset': 'ထွက်ပြီး တောင်းမည်',
+  'Your current password is incorrect.': 'လက်ရှိစကားဝှက် မမှန်ပါ။',
+  'Too many incorrect attempts. Wait 15 minutes and try again.':
+      'မှားယွင်းမှု များလွန်းသည်။ ၁၅ မိနစ်စောင့်ပြီး ထပ်စမ်းပါ။',
+  'The password could not be changed.': 'စကားဝှက် ပြောင်း၍မရပါ။',
+  'Choose a different password.': 'အခြား စကားဝှက်တစ်ခု ရွေးပါ။',
+
+  // Reset password, from the link of an email
+  'This link is incomplete': 'ဤ link မပြည့်စုံပါ',
+  'Open the link from your email again, or request a new one.':
+      'Email ထဲမှ link ကို ပြန်ဖွင့်ပါ (သို့) အသစ်တောင်းပါ။',
+  'Request a new link': 'အသစ် တောင်းရန်',
+  'Choose a new password': 'စကားဝှက်အသစ် သတ်မှတ်ပါ',
+  'Setting a new password for {0}.': '{0} အတွက် စကားဝှက်အသစ်',
+  'At least {0} characters, including a letter and a number.':
+      'အနည်းဆုံး {0} လုံး၊ အင်္ဂလိပ်စာလုံးနှင့် ဂဏန်း ပါရမည်။',
+  'Password updated. Sign in with your new password.':
+      'စကားဝှက် ပြောင်းပြီးပါပြီ။ အသစ်ဖြင့် ဝင်ပါ။',
+  'Use at least 6 characters.': 'အနည်းဆုံး ၆ လုံး ရေးပါ။',
+  'Use at most 64 characters.': 'အများဆုံး ၆၄ လုံးသာ ရေးပါ။',
+  'Include at least one letter and one number.':
+      'အင်္ဂလိပ်စာလုံး ၁ လုံးနှင့် ဂဏန်း ၁ လုံး ပါရမည်။',
+  'Confirm your new password.': 'စကားဝှက်အသစ်ကို ထပ်ရေးပါ။',
+  'Passwords do not match.': 'စကားဝှက် ၂ ခု မတူပါ။',
+  'Password reset by email is not available right now. Please contact HR.':
+      'Email ဖြင့် စကားဝှက်အသစ် တောင်း၍မရသေးပါ။ HR ကို ဆက်သွယ်ပါ။',
 };

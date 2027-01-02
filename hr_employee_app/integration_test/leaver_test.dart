@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/l10n/strings_my.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,12 +51,61 @@ void main() {
       await app.tapText('Sign in');
     }
 
-    final E2eApp app = await E2eApp.open(tester, needsSignIn: false);
+    // The refused change of a password is a POST, which a read-only run stops.
+    // The account is fictional, in HR_IntegrationTests, and removed afterwards.
+    final E2eApp app = await E2eApp.open(
+      tester,
+      needsSignIn: false,
+      allowWrites: true,
+    );
     expect(app.isAtLogin, isTrue, reason: 'A session was already saved.');
     await signIn(app);
     await app.waitFor('the dashboard', find.text('Leave left'));
     await app.goHome();
     expect(await app.tokens.read() != null, isTrue);
+
+    // The change of a password in Burmese. Nothing is changed: the current one
+    // is wrong on purpose.
+    String my(String english) => stringsMy[english]!;
+    await app.openTab('Profile');
+    await app.tapText('Change password');
+    await app.waitFor('the form', find.text('Current password'));
+    await app.useLanguage(AppLanguage.myanmar);
+    for (final String text in <String>[
+      'Change password',
+      'Current password',
+      'New password',
+      'Update password',
+    ]) {
+      await app.waitFor('the Burmese for "$text"', find.text(my(text)));
+      expect(find.text(text), findsNothing);
+    }
+    await app.typeInto(my('Current password'), 'tst-wrong-word-1');
+    await app.typeInto(my('New password'), 'tst-new-word-22');
+    await app.typeInto(my('Confirm new password'), 'tst-other-word-3');
+    await app.waitFor(
+      'the mismatch',
+      find.text(my('Passwords do not match yet')),
+    );
+    debugPrint('E2E-MARK change-my');
+    await hold(3);
+    await app.typeInto(my('Confirm new password'), 'tst-new-word-22');
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
+      isNotNull,
+      reason: 'Update password is not offered.',
+    );
+    await app.tapText(my('Update password'));
+    await app.waitForMessage(my('Your current password is incorrect.'));
+    debugPrint('E2E-MARK change-refused-my');
+    await hold(3);
+    await app.tapText(my('Forgot your current password?'));
+    await app.waitFor('the question', find.text(my('Reset your password?')));
+    debugPrint('E2E-MARK change-forgot-my');
+    await hold(3);
+    await app.tapText(my('Cancel'));
+    await app.useLanguage(AppLanguage.english);
+    await app.goHome();
 
     // HR records the exit now; the phone is left alone meanwhile. Nothing on
     // the phone knows yet, so the page that is open stays.
@@ -111,10 +161,40 @@ void main() {
     debugPrint('E2E-MARK login-refused-my');
     await hold(3);
     expect(app.isAtLogin, isTrue);
+
+    // The way out for somebody who forgot it. No request is sent: it would
+    // stay in the database.
+    await app.tapText(my('Forgot password?'));
+    await app.waitFor('the page', find.text(my('Forgot your password?')));
+    debugPrint('E2E-MARK forgot-my');
+    await hold(3);
+    await app.tapText(my('Request password reset'));
+    await app.waitFor(
+      'the missing value',
+      find.text(my('Employee ID or phone number is required.')),
+    );
+    debugPrint('E2E-MARK forgot-empty-my');
+    await hold(3);
+
+    // The page behind the link of an email. Nothing is sent: the password is
+    // too short.
+    await app.openLink(RouteNames.resetPassword, <String, String>{
+      'email': 'mia@apexhorizon.example',
+      'token': 'tst-no-token',
+    });
+    await app.waitFor('the page', find.text(my('Choose a new password')));
+    await app.typeInto(my('New password'), 'abc');
+    await app.tapText(my('Update password'));
+    await app.waitFor(
+      'the missing confirmation',
+      find.text(my('Confirm your new password.')),
+    );
+    debugPrint('E2E-MARK reset-my');
+    await hold(3);
     await app.useLanguage(AppLanguage.english);
     await tester.pumpWidget(const SizedBox());
 
     final E2eApp again = await E2eApp.open(tester, needsSignIn: false);
     expect(again.isAtLogin, isTrue);
-  }, timeout: const Timeout(Duration(minutes: 6)));
+  }, timeout: const Timeout(Duration(minutes: 8)));
 }
