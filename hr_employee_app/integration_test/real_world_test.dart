@@ -84,8 +84,7 @@ void main() {
     await withdrawOldRequests(app);
     employeeCode = '${me['employeeId']}';
 
-    final Json type = (await app.getList(ApiEndpoints.leaveTypes))
-        .firstWhere((Json t) => t['code'] == 'CL');
+    final Json type = await leaveTypeForADay(app);
     final DateTime? day = await freeWorkingDay(
       app,
       await app.getAll(ApiEndpoints.leaveRequests),

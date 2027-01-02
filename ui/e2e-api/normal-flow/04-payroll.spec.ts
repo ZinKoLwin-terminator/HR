@@ -486,6 +486,13 @@ test('Flow 4: payroll, from the pay set-up to an approved period and My Payslips
           break;
         }
       }
+      // In the first days of a month there is no day yet whose overtime could be entered.
+      test.skip(
+        !Array.from({ length: Number(today.slice(8)) - 1 }, (_, i) => addDays(first, i)).some(
+          working,
+        ),
+        `no working day of ${period} is over yet: run the flow later in the month`,
+      );
       expect(unpaid.from, `two free working days of ${SAI.code} after today in ${period}`).not.toBe(
         '',
       );

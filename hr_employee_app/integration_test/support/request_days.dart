@@ -11,6 +11,26 @@ Set<String> datesOf(List<Json> rows) => <String>{
   for (final Json row in rows) '${row['date']}',
 };
 
+/// Casual leave, or another type without a document while less than a day of it
+/// is left: in January half a day is all that has been earned.
+Future<Json> leaveTypeForADay(E2eApp app) async {
+  final Map<String, num> left = <String, num>{
+    for (final Json b in await app.getList(
+      ApiEndpoints.leaveBalances,
+      <String, dynamic>{'year': DateTime.now().year},
+    ))
+      '${b['leaveTypeId']}': b['remainingDays'] as num,
+  };
+  final List<Json> types = <Json>[
+    for (final Json t in await app.getList(ApiEndpoints.leaveTypes))
+      if ((left['${t['id']}'] ?? 0) >= 1 && t['requiresAttachment'] != true) t,
+  ];
+  return types.firstWhere(
+    (Json t) => t['code'] == 'CL',
+    orElse: () => types.first,
+  );
+}
+
 /// The first working day after today, this year, without leave on it.
 Future<DateTime?> freeWorkingDay(E2eApp app, List<Json> requests) async {
   final DateTime now = DateTime.now();

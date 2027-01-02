@@ -139,6 +139,8 @@ public sealed class TeamAndSalaryScopingHttpTests : PayrollTestBase, IDisposable
         var approveOwn = await manager.PostAsJsonAsync($"/api/leave-applications/{mayaLeave.Id}/approve", new { rowVersion = Requests.Version(mayaLeave.RowVersion) });
         var balanceStranger = await manager.GetAsync($"/api/leave/balances?employeeId={nora.Id}");
         var balanceReport = await manager.GetAsync($"/api/leave/balances?employeeId={ria.Id}");
+        var balancesOfTeam = await manager.GetAsync($"/api/leave/balances/employees?employeeIds={maya.Id}&employeeIds={ria.Id}");
+        var balancesWithStranger = await manager.GetAsync($"/api/leave/balances/employees?employeeIds={ria.Id}&employeeIds={nora.Id}");
         var filedForStranger = await manager.PostAsJsonAsync("/api/leave-applications", Requests.LeaveApplication(nora.Id, type.Id, Monday(7)));
 
         Assert.Equal([maya.Id, ria.Id, rex.Id], team.Where(id => id != nora.Id).ToHashSet());
@@ -148,6 +150,7 @@ public sealed class TeamAndSalaryScopingHttpTests : PayrollTestBase, IDisposable
         Assert.Equal(HttpStatusCode.OK, approveReport.StatusCode);
         Assert.Equal(HttpStatusCode.OK, rejectReport.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, approveStranger.StatusCode);
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.NotFound), (balancesOfTeam.StatusCode, balancesWithStranger.StatusCode));
         Assert.Equal(HttpStatusCode.NotFound, getStranger.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, approveOwn.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, balanceStranger.StatusCode);

@@ -83,8 +83,7 @@ void main() {
 
   journey('MOB-NF-02 leave: apply, overlap refused, withdraw', (app) async {
     final int year = DateTime.now().year;
-    final Json type = (await app.getList(ApiEndpoints.leaveTypes))
-        .firstWhere((Json t) => t['code'] == 'CL');
+    final Json type = await leaveTypeForADay(app);
     Future<List<num>> balance() async {
       final Json b = (await app.getList(
         ApiEndpoints.leaveBalances,

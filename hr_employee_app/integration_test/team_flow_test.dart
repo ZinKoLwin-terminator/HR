@@ -88,8 +88,7 @@ void main() {
     }
     await withdrawOldRequests(app);
 
-    final Json type = (await app.getList(ApiEndpoints.leaveTypes))
-        .firstWhere((Json t) => t['code'] == 'CL');
+    final Json type = await leaveTypeForADay(app);
     Future<Json> apply(String reason) async {
       final List<Json> all = await app.getAll(ApiEndpoints.leaveRequests);
       final DateTime? day = await freeWorkingDay(app, all);

@@ -3,6 +3,7 @@ using Apex.Hrms.Application.Security;
 using Apex.Hrms.Application.UseCases;
 using Apex.Hrms.Domain.Common;
 using Apex.Hrms.Domain.Employees;
+using Apex.Hrms.Domain.Leave;
 
 namespace Apex.Hrms.Application.Leave.Balances;
 
@@ -22,13 +23,25 @@ public sealed record LeaveBalanceDto(
     decimal Available,
     decimal CarriedForward = 0);
 
-/// <summary><c>GET /api/leave/balances?employeeId&amp;year</c>: balances worked out on request, never stored.</summary>
+/// <summary>The balances of one employee in a list of several.</summary>
+public sealed record EmployeeLeaveBalancesDto(int EmployeeId, IReadOnlyList<LeaveBalanceDto> Balances);
+
+/// <summary><c>GET /api/leave/balances</c>, for one employee or several: balances worked out on request, never stored.</summary>
 public interface ILeaveBalanceHandler
 {
     /// <param name="employeeId">The employee.</param>
     /// <param name="year">The year; null means the current year of the business time zone.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     Task<Result<IReadOnlyList<LeaveBalanceDto>>> HandleAsync(int employeeId, int? year, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same for a page of employees, in the order asked for. Like for one employee, an id the caller may not see is not found,
+    /// and then nothing is returned.
+    /// </summary>
+    Task<Result<IReadOnlyList<EmployeeLeaveBalancesDto>>> ForEmployeesAsync(
+        IReadOnlyCollection<int> employeeIds,
+        int? year,
+        CancellationToken cancellationToken);
 }
 
 internal sealed class LeaveBalanceHandler(
@@ -39,8 +52,22 @@ internal sealed class LeaveBalanceHandler(
     LeaveBalanceService balances,
     IClock clock) : ILeaveBalanceHandler
 {
+    /// <summary>The largest page of the employee list.</summary>
+    public const int MaxEmployees = 200;
+
     public async Task<Result<IReadOnlyList<LeaveBalanceDto>>> HandleAsync(
         int employeeId,
+        int? year,
+        CancellationToken cancellationToken)
+    {
+        var found = await ForEmployeesAsync([employeeId], year, cancellationToken);
+        return found.IsFailure
+            ? Result.Failure<IReadOnlyList<LeaveBalanceDto>>(found.Error)
+            : Result.Success(found.Value[0].Balances);
+    }
+
+    public async Task<Result<IReadOnlyList<EmployeeLeaveBalancesDto>>> ForEmployeesAsync(
+        IReadOnlyCollection<int> employeeIds,
         int? year,
         CancellationToken cancellationToken)
     {
@@ -48,33 +75,41 @@ internal sealed class LeaveBalanceHandler(
         if (chosen is < LeaveBalanceService.FirstYear or > LeaveBalanceService.LastYear)
         {
             var message = $"Year must be between {LeaveBalanceService.FirstYear} and {LeaveBalanceService.LastYear}.";
-            return Result.Failure<IReadOnlyList<LeaveBalanceDto>>(AppError.Validation(message, "year", message));
+            return Result.Failure<IReadOnlyList<EmployeeLeaveBalancesDto>>(AppError.Validation(message, "year", message));
         }
 
-        if (!self.CanAccess("leave", employeeId))
+        var ids = employeeIds.Distinct().ToArray();
+        if (ids.Length is 0 or > MaxEmployees)
         {
-            // Another employee's balance is outside the caller's scope: it looks like a missing employee.
-            return Result.Failure<IReadOnlyList<LeaveBalanceDto>>(NotFoundError.For("Employee", employeeId));
+            var message = $"Ask for 1 to {MaxEmployees} employees.";
+            return Result.Failure<IReadOnlyList<EmployeeLeaveBalancesDto>>(AppError.Validation(message, "employeeIds", message));
         }
 
-        var employee = await employees.FindAsync(employeeId, scope.PredicateFor(user), cancellationToken);
-        if (employee is null)
+        // Another employee's balance is outside the caller's scope: it looks like a missing employee.
+        var allowed = ids.Where(id => self.CanAccess("leave", id)).ToArray();
+        var found = allowed.Length == 0
+            ? []
+            : await employees.ListAsync(
+                scope.PredicateFor(user).And(employee => allowed.Contains(employee.Id)), cancellationToken);
+        var foundIds = found.Select(employee => employee.Id).ToHashSet();
+        if (ids.FirstOrDefault(id => !foundIds.Contains(id)) is var missing && foundIds.Count < ids.Length)
         {
-            return Result.Failure<IReadOnlyList<LeaveBalanceDto>>(NotFoundError.For("Employee", employeeId));
+            return Result.Failure<IReadOnlyList<EmployeeLeaveBalancesDto>>(NotFoundError.For("Employee", missing));
         }
 
-        var lines = await balances.ForEmployeeAsync(employee, chosen, cancellationToken);
-        return Result.Success<IReadOnlyList<LeaveBalanceDto>>([
-            .. lines.Select(line => new LeaveBalanceDto(
-                line.LeaveTypeId,
-                line.Code,
-                line.Name,
-                line.Color,
-                line.Entitled,
-                line.Taken,
-                line.Pending,
-                line.Available,
-                line.CarriedForward)),
-        ]);
+        var lines = await balances.ForEmployeesAsync(found, chosen, cancellationToken);
+        return Result.Success<IReadOnlyList<EmployeeLeaveBalancesDto>>(
+            [.. ids.Select(id => new EmployeeLeaveBalancesDto(id, [.. lines[id].Select(ToDto)]))]);
     }
+
+    private static LeaveBalanceDto ToDto(LeaveBalanceLine line) => new(
+        line.LeaveTypeId,
+        line.Code,
+        line.Name,
+        line.Color,
+        line.Entitled,
+        line.Taken,
+        line.Pending,
+        line.Available,
+        line.CarriedForward);
 }

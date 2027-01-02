@@ -55,30 +55,48 @@ internal sealed class LeaveBalanceService(
     public async Task<IReadOnlyList<LeaveBalanceLine>> ForEmployeeAsync(
         Employee employee,
         int year,
+        CancellationToken cancellationToken) =>
+        (await ForEmployeesAsync([employee], year, cancellationToken))[employee.Id];
+
+    /// <summary>The balances of each employee, by employee id. Three reads, however many employees there are.</summary>
+    public async Task<IReadOnlyDictionary<int, IReadOnlyList<LeaveBalanceLine>>> ForEmployeesAsync(
+        IReadOnlyCollection<Employee> employees,
+        int year,
         CancellationToken cancellationToken)
     {
-        var employeeId = employee.Id;
+        if (employees.Count == 0)
+        {
+            return new Dictionary<int, IReadOnlyList<LeaveBalanceLine>>();
+        }
 
-        // Carry forward starts in the year the employee joined, so earlier years' leave is read as well.
-        var firstCarryYear = Math.Clamp(employee.JoiningDate.Year, FirstYear, year);
-        var from = new DateOnly(firstCarryYear, 1, 1);
+        var ids = employees.Select(employee => employee.Id).ToArray();
+        var from = new DateOnly(employees.Min(employee => FirstCarryYear(employee, year)), 1, 1);
         var to = new DateOnly(year, 12, 31);
         var allTypes = await types.ListAsync(Predicates.Always<LeaveType>(), cancellationToken);
         var allPolicies = await policies.ListAsync(policy => policy.Status == RecordStatus.Active, cancellationToken);
-        var mine = await applications.ListAsync(
-            application => application.EmployeeId == employeeId && application.StartDate >= from && application.StartDate <= to,
-            cancellationToken);
+        var leave = (await applications.ListAsync(
+                application => ids.Contains(application.EmployeeId) && application.StartDate >= from && application.StartDate <= to,
+                cancellationToken))
+            .ToLookup(application => application.EmployeeId);
 
         var today = clock.Today;
         var asOf = year == today.Year ? today : to;
-        var profile = new EntitlementProfile(employee.JobGradeId, employee.EmploymentType, employee.JoiningDate);
-        return LeaveBalances.Compute(
-            allTypes,
-            mine,
-            employee.Gender,
-            year,
-            type => LeaveEntitlement.Resolve(type, allPolicies, profile, asOf),
-            (type, earlier) => LeaveEntitlement.Resolve(type, allPolicies, profile, new DateOnly(earlier, 12, 31)),
-            firstCarryYear);
+        return employees.ToDictionary(
+            employee => employee.Id,
+            employee =>
+            {
+                var profile = new EntitlementProfile(employee.JobGradeId, employee.EmploymentType, employee.JoiningDate);
+                return LeaveBalances.Compute(
+                    allTypes,
+                    leave[employee.Id],
+                    employee.Gender,
+                    year,
+                    type => LeaveEntitlement.Resolve(type, allPolicies, profile, asOf),
+                    (type, earlier) => LeaveEntitlement.Resolve(type, allPolicies, profile, new DateOnly(earlier, 12, 31)),
+                    FirstCarryYear(employee, year));
+            });
     }
+
+    /// <summary>Carry forward starts in the year the employee joined, so earlier years' leave is read as well.</summary>
+    private static int FirstCarryYear(Employee employee, int year) => Math.Clamp(employee.JoiningDate.Year, FirstYear, year);
 }

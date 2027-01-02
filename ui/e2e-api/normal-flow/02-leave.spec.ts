@@ -2,10 +2,10 @@
  * Flow 2 on the real system: applying for leave and approving it (normal flow).
  *
  * Su Myat Noe (HR Administrator, the saved session) checks the leave types, the grade-based
- * policies and the balances, adds a company holiday on 2027-03-03, then applies for EMP006 Hnin
- * Ei Phyu's 2027 annual leave, 2027-03-01 to 2027-03-05: Draft -> Submitted (Waiting) ->
- * Approved. The holiday is not counted (4 days, not 5) and the days come off the 2027 balance,
- * the year the leave starts; 2026 does not change. A second request goes Submitted -> Rejected,
+ * policies and the balances, adds a company holiday, then applies for a week of annual leave for
+ * EMP006 Hnin Ei Phyu in March of next year, Monday to Friday: Draft -> Submitted (Waiting) ->
+ * Approved. The holiday (the Wednesday) is not counted (4 days, not 5) and the days come off next
+ * year's balance, the year the leave starts; this year does not change. A second request goes Submitted -> Rejected,
  * and the leave calendar shows the approved leave. Last she cancels the approved leave (it has
  * not started yet), which gives the 4 days back.
  *
@@ -17,10 +17,10 @@
  *  - The holiday is "Test Holiday NF02 <tag>" and the reasons carry "NF02" and the run id, so
  *    leftovers of an interrupted run can be found and removed.
  *  - Submitted leave can never be deleted. The approved leave is cancelled at the end (the
- *    guide: approved leave that has not started can be cancelled), so Hnin Ei Phyu's 2027
- *    balance ends where it started.
+ *    guide: approved leave that has not started can be cancelled), so Hnin Ei Phyu's
+ *    balance of next year ends where it started.
  *
- * What it leaves in the database: Hnin Ei Phyu's two 2027 applications, the annual leave
+ * What it leaves in the database: Hnin Ei Phyu's two applications of next year, the annual leave
  * Cancelled and the casual leave Rejected (reasons "... (NF02 <run id>)"), their temporal history
  * (lve.LeaveApplicationHistory), and the activity log. The holiday is deleted at the end (and at
  * the start, for an interrupted run, which also cancels a waiting or approved request it left).
@@ -58,6 +58,20 @@ const HNIN = { code: 'EMP006', name: 'Hnin Ei Phyu', option: 'Hnin Ei Phyu (EMP0
 const ANNUAL_REASON = `Family trip (${MARK} ${RUN_ID})`;
 const CASUAL_REASON = `Personal errand (${MARK} ${RUN_ID})`;
 const REJECT_REASON = `The team is short that week (${MARK})`;
+
+// The leave lies in next year, so it has not started and can be cancelled at the end.
+const THIS_YEAR = new Date().getFullYear();
+const YEAR = THIS_YEAR + 1;
+/** The first Monday of a month of next year, plus `days`, as yyyy-MM-dd. */
+function fromFirstMonday(month: number, days: number): string {
+  const first = new Date(Date.UTC(YEAR, month - 1, 1));
+  const monday = 1 + ((8 - first.getUTCDay()) % 7);
+  return new Date(Date.UTC(YEAR, month - 1, monday + days)).toISOString().slice(0, 10);
+}
+const LEAVE = { first: fromFirstMonday(3, 0), last: fromFirstMonday(3, 4) };
+const HOLIDAY_DATE = fromFirstMonday(3, 2);
+const ERRAND = { first: fromFirstMonday(4, 0), last: fromFirstMonday(4, 1) };
+const LEAVE_MONTH = `March ${YEAR}`;
 
 interface Application extends Versioned {
   applicationNo: string;
@@ -103,8 +117,9 @@ async function openDialogBy(page: Page, button: Locator) {
 /** Leave Balances, for a year (the list answers again for the new year before it changes). */
 async function openBalances(page: Page, year: number) {
   await openMenu(page, 'Leave Management', 'Leave Balances');
+  // The page asks for the balances of every employee before it shows the first row.
+  await expect(balRows(page).first()).toBeVisible({ timeout: 60_000 });
   await loaded(page);
-  await expect(balRows(page).first()).toBeVisible();
   if (year !== new Date().getFullYear()) {
     const answer = page.waitForResponse(
       (r) => r.url().includes('/api/leave/balances') && r.url().includes(`year=${year}`),
@@ -136,11 +151,31 @@ async function annualTaken(page: Page): Promise<number> {
   return taken;
 }
 
-/** Checks the employee's annual entitlement in the balances list. */
-async function expectAnnualEntitlement(page: Page, code: string, days: number) {
+/**
+ * Checks the employee's annual entitlement in the balances list: the days of their policy and what
+ * was left at the end of last year, at most 5 days (nothing for somebody who joined this year).
+ */
+async function expectAnnualEntitlement(page: Page, code: string, own: number) {
+  const employee = (
+    await call<{ items: { id: number; employeeCode: string; joiningDate: string }[] }>(
+      page,
+      'GET',
+      `/api/employees/query?search=${code}&pageSize=5`,
+    )
+  ).json.items.find((e) => e.employeeCode === code)!;
+  const lastYear = (
+    await call<{ code: string; available: number }[]>(
+      page,
+      'GET',
+      `/api/leave/balances?employeeId=${employee.id}&year=${THIS_YEAR - 1}`,
+    )
+  ).json.find((l) => l.code === 'AL')!;
+  const carried = employee.joiningDate.startsWith(String(THIS_YEAR))
+    ? 0
+    : Math.min(5, lastYear.available);
   await findBalance(page, code);
   await expect(balRows(page).first()).toContainText(
-    new RegExp(`Annual: [\\d.]+ of ${days} days left`),
+    new RegExp(`Annual: [\\d.]+ of ${own + carried} days left`),
   );
 }
 
@@ -232,9 +267,8 @@ test.afterAll(async ({ browser }, testInfo) => {
 });
 
 test('Flow 2: leave application and approval', async ({ page }) => {
-  const thisYear = new Date().getFullYear();
-  let taken2026 = 0;
-  let taken2027 = 0;
+  let takenThisYear = 0;
+  let takenNextYear = 0;
   let applicationNo = '';
 
   await test.step('Su Myat Noe opens the app (her saved session)', async () => {
@@ -269,20 +303,20 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(policies.filter({ hasText: 'standard (after 3 months)' })).toHaveCount(1);
   });
 
-  await test.step('She checks annual leave balances: EMP056 15 days, EMP005 23 (G6: 18, and 5 carried from last year), EMP058 6 (intern)', async () => {
-    await openBalances(page, thisYear);
+  await test.step('She checks annual leave balances: EMP056 15 days, EMP005 18 (G6), EMP058 half a day a month (intern), each with what was left last year', async () => {
+    await openBalances(page, THIS_YEAR);
     await expectAnnualEntitlement(page, 'EMP056', 15);
-    await expectAnnualEntitlement(page, 'EMP005', 23);
-    await expectAnnualEntitlement(page, 'EMP058', 6);
-    // Hnin Ei Phyu's annual leave taken so far, this year and in 2027, to compare later.
+    await expectAnnualEntitlement(page, 'EMP005', 18);
+    await expectAnnualEntitlement(page, 'EMP058', (new Date().getMonth() + 1) / 2);
+    // Hnin Ei Phyu's annual leave taken so far, this year and next, to compare later.
     await findBalance(page, HNIN.code);
-    taken2026 = await annualTaken(page);
-    await openBalances(page, 2027);
+    takenThisYear = await annualTaken(page);
+    await openBalances(page, YEAR);
     await findBalance(page, HNIN.code);
-    taken2027 = await annualTaken(page);
+    takenNextYear = await annualTaken(page);
   });
 
-  await test.step(`She adds ${HOLIDAY} on 2027-03-03 to the holiday calendar`, async () => {
+  await test.step(`She adds ${HOLIDAY} on ${HOLIDAY_DATE} to the holiday calendar`, async () => {
     await openMenu(page, 'Attendance', 'Holiday Calendar');
     await loaded(page);
     await openDialogBy(page, page.getByRole('button', { name: 'Add holiday' }));
@@ -290,7 +324,7 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await dialog(page)
       .getByRole('radio', { name: /Company holiday/ })
       .check();
-    await dialog(page).locator('#holiday-start').fill('2027-03-03');
+    await dialog(page).locator('#holiday-start').fill(HOLIDAY_DATE);
     await dialog(page).getByRole('button', { name: 'Create holiday' }).click();
     await expect(page.getByText(`Holiday "${HOLIDAY}" created successfully.`)).toBeVisible();
   });
@@ -304,12 +338,12 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(dialog(page).getByRole('radio', { name: /^Paternity leave/i })).toBeDisabled();
   });
 
-  await test.step('She chooses Annual leave 2027-03-01 to 2027-03-05: 4 days (the holiday is skipped), saves and submits', async () => {
+  await test.step(`She chooses Annual leave ${LEAVE.first} to ${LEAVE.last}: 4 days (the holiday is skipped), saves and submits`, async () => {
     await dialog(page)
       .getByRole('radio', { name: /^Annual leave/i })
       .click();
-    await dialog(page).getByLabel('First day').fill('2027-03-01');
-    await dialog(page).getByLabel('Last day').fill('2027-03-05');
+    await dialog(page).getByLabel('First day').fill(LEAVE.first);
+    await dialog(page).getByLabel('Last day').fill(LEAVE.last);
     await expect(dialog(page).locator('.summary strong')).toHaveText('4');
     await dialog(page).getByLabel('Reason').fill(ANNUAL_REASON);
     await dialog(page).getByRole('button', { name: 'Save as draft' }).click();
@@ -317,7 +351,7 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(saved).toBeVisible();
     applicationNo = /LV-\d{4}-\d{4}/.exec(await saved.innerText())![0];
 
-    // The list opens on today's leave for approvers: All dates shows the 2027 request.
+    // The list opens on today's leave for approvers: All dates shows the request.
     await showAllLeaveDates(page);
     await page.getByRole('searchbox', { name: /Search by name/ }).fill(applicationNo);
     await expect(appRows(page)).toHaveCount(1);
@@ -349,16 +383,16 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(decided).toContainText('OK');
   });
 
-  await test.step('Leave Balances: 2026 annual is unchanged; 2027 annual shows 4 more days taken', async () => {
-    await openBalances(page, thisYear);
+  await test.step('Leave Balances: this year is unchanged; next year shows 4 more annual days taken', async () => {
+    await openBalances(page, THIS_YEAR);
     await findBalance(page, HNIN.code);
-    expect(await annualTaken(page)).toBe(taken2026);
-    await openBalances(page, 2027);
+    expect(await annualTaken(page)).toBe(takenThisYear);
+    await openBalances(page, YEAR);
     await findBalance(page, HNIN.code);
-    await expect.poll(() => annualTaken(page), { timeout: 15_000 }).toBe(taken2027 + 4);
+    await expect.poll(() => annualTaken(page), { timeout: 15_000 }).toBe(takenNextYear + 4);
   });
 
-  await test.step('Hnin Ei Phyu’s profile: the leave is in her Leave history and the 2027 balance is lower', async () => {
+  await test.step('Hnin Ei Phyu’s profile: the leave is in her Leave history and the balance of next year is lower', async () => {
     await openMenu(page, 'Employees', 'Employee List');
     await page.getByRole('searchbox', { name: /Search by employee code/ }).fill(HNIN.code);
     await expect(page.locator('tr.emp-row')).toHaveCount(1);
@@ -370,10 +404,10 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(history.locator('tbody tr').filter({ hasText: applicationNo })).toContainText(
       'Approved',
     );
-    await choose(page, page, 'Balance year', '2027');
-    await expect(page.getByRole('heading', { name: 'Leave balances · 2027' })).toBeVisible();
+    await choose(page, page, 'Balance year', String(YEAR));
+    await expect(page.getByRole('heading', { name: `Leave balances · ${YEAR}` })).toBeVisible();
     await expect(
-      page.getByRole('img', { name: new RegExp(`^Annual leave: ${taken2027 + 4} taken`, 'i') }),
+      page.getByRole('img', { name: new RegExp(`^Annual leave: ${takenNextYear + 4} taken`, 'i') }),
     ).toBeVisible();
   });
 
@@ -385,8 +419,8 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await dialog(page)
       .getByRole('radio', { name: /^Casual leave/i })
       .click();
-    await dialog(page).getByLabel('First day').fill('2027-04-05');
-    await dialog(page).getByLabel('Last day').fill('2027-04-06');
+    await dialog(page).getByLabel('First day').fill(ERRAND.first);
+    await dialog(page).getByLabel('Last day').fill(ERRAND.last);
     await dialog(page).getByLabel('Reason').fill(CASUAL_REASON);
     await dialog(page).getByRole('button', { name: 'Submit request' }).click();
     const submitted = page.getByText(/LV-\d{4}-\d{4} submitted for approval\./);
@@ -404,17 +438,17 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(decided).toContainText('Rejected');
   });
 
-  await test.step('Leave Calendar, March 2027: the approved leave is shown; Approved hides waiting leave', async () => {
+  await test.step(`Leave Calendar, ${LEAVE_MONTH}: the approved leave is shown; Approved hides waiting leave`, async () => {
     await openMenu(page, 'Leave Management', 'Leave Calendar');
     await loaded(page);
     const label = page.locator('.month-label');
     await expect(label).not.toBeEmpty();
-    for (let i = 0; i < 24 && (await label.innerText()).trim() !== 'March 2027'; i++) {
+    for (let i = 0; i < 24 && (await label.innerText()).trim() !== LEAVE_MONTH; i++) {
       const before = (await label.innerText()).trim();
       await page.getByRole('button', { name: 'Next month' }).click();
       await expect(label).not.toHaveText(before);
     }
-    await expect(label).toHaveText('March 2027');
+    await expect(label).toHaveText(LEAVE_MONTH);
     await loaded(page);
     const grid = page.getByRole('grid', { name: 'Leave calendar' });
     await expect(grid.locator('.bar', { hasText: HNIN.name }).first()).toBeVisible();
@@ -442,9 +476,9 @@ test('Flow 2: leave application and approval', async ({ page }) => {
     await expect(page.getByText(`${applicationNo} cancelled.`)).toBeVisible();
     await expect(appRows(page).first()).toContainText('Cancelled');
 
-    await openBalances(page, 2027);
+    await openBalances(page, YEAR);
     await findBalance(page, HNIN.code);
-    await expect.poll(() => annualTaken(page), { timeout: 15_000 }).toBe(taken2027);
+    await expect.poll(() => annualTaken(page), { timeout: 15_000 }).toBe(takenNextYear);
   });
 
   await test.step('Clean-up: the holiday is removed; nothing of the flow is left waiting', async () => {
