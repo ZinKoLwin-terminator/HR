@@ -7,6 +7,7 @@ import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_text_styles.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/widgets/app_branding.dart';
 import 'package:hr_employee_app/core/widgets/app_button.dart';
@@ -586,7 +587,7 @@ class AuthInlineFailure extends StatelessWidget {
           Gap.wSm,
           Expanded(
             child: Text(
-              failure.message,
+              context.tr(failure.message),
               style: Theme.of(context).textTheme.bodySmall
                   ?.copyWith(color: palette.danger),
             ),
@@ -619,7 +620,7 @@ class AuthSupportFooter extends StatelessWidget {
             Gap.wXs,
             Flexible(
               child: Text(
-                'Encrypted, company-managed sign-in',
+                context.tr('Encrypted, company-managed sign-in'),
                 style: textStyles.labelSmall?.copyWith(
                   color: palette.textSecondary,
                 ),
@@ -630,7 +631,7 @@ class AuthSupportFooter extends StatelessWidget {
         ),
         Gap.xxs,
         Text(
-          'Having trouble? Contact your HR administrator.',
+          context.tr('Having trouble? Contact your HR administrator.'),
           style: textStyles.bodySmall?.copyWith(color: palette.textTertiary),
           textAlign: TextAlign.center,
         ),

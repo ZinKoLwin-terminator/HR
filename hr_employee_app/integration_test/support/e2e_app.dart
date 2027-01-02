@@ -7,6 +7,7 @@ import 'package:hr_employee_app/app/router/app_router.dart';
 import 'package:hr_employee_app/app/router/route_names.dart';
 import 'package:hr_employee_app/core/constants/storage_keys.dart';
 import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/l10n/strings_my.dart';
 import 'package:hr_employee_app/core/network/api_endpoints.dart';
 import 'package:hr_employee_app/core/network/offline_cache.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
@@ -192,7 +193,10 @@ class E2eApp {
     return app;
   }
 
-  bool get isAtLogin => find.text('Welcome back').evaluate().isNotEmpty;
+  bool get isAtLogin => <String>[
+    'Welcome back',
+    stringsMy['Welcome back']!,
+  ].any((String title) => find.text(title).evaluate().isNotEmpty);
 
   /// The device's own encrypted storage, where the session is kept.
   /// Still usable when the test that opened the app is over.

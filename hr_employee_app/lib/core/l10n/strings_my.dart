@@ -410,4 +410,48 @@ const Map<String, String> stringsMy = <String, String>{
   'Status unknown': 'အခြေအနေ မသိရပါ',
   '{0} file': '{0} ဖိုင်',
   '{0} files': '{0} ဖိုင်',
+
+  // Sign in. "email" stays in English: a line may break inside the Burmese word.
+  'Welcome back': 'ပြန်လည် ကြိုဆိုပါသည်',
+  'Sign in to your workspace to continue.': 'ဆက်လက်အသုံးပြုရန် အကောင့်ဝင်ပါ။',
+  'Employee ID, phone or email': 'ဝန်ထမ်းအမှတ်၊ ဖုန်း (သို့) email',
+  'EMP-00421, 09xxxxxxxxx or name@company.com':
+      'EMP-00421၊ 09xxxxxxxxx (သို့) name@company.com',
+  'Password': 'စကားဝှက်',
+  'Enter your password': 'စကားဝှက် ရေးပါ',
+  'Show password': 'စကားဝှက် ပြရန်',
+  'Hide password': 'စကားဝှက် ဖျောက်ရန်',
+  'Keep me signed in': 'ဝင်ထားမည်',
+  'Forgot password?': 'စကားဝှက် မေ့သလား?',
+  'Sign in': 'ဝင်ရန်',
+  'Signing in…': 'ဝင်နေသည်…',
+  'or explore first': '(သို့) အရင် စမ်းကြည့်ရန်',
+  'Demo workspace': 'နမူနာ အကောင့်',
+  'Use demo': 'နမူနာ သုံးရန်',
+  'Encrypted, company-managed sign-in':
+      'ကုမ္ပဏီက စီမံသော လုံခြုံသည့် အကောင့်ဝင်ခြင်း',
+  'Having trouble? Contact your HR administrator.':
+      'အခက်အခဲရှိပါက HR ကို ဆက်သွယ်ပါ။',
+  'Employee ID, phone or email is required.':
+      'ဝန်ထမ်းအမှတ်၊ ဖုန်းနံပါတ် (သို့) email ရေးပါ။',
+  'Password is required.': 'စကားဝှက် ရေးပါ။',
+  'Enter at least 3 characters.': 'အနည်းဆုံး ၃ လုံး ရေးပါ။',
+  'Enter a valid email address.': 'email မှန်အောင် ရေးပါ။',
+  'Enter a valid employee ID, phone number or email.':
+      'ဝန်ထမ်းအမှတ်၊ ဖုန်းနံပါတ် (သို့) email မှန်အောင် ရေးပါ။',
+  'Your session expired. Please sign in again.':
+      'အကောင့်ဝင်ထားချိန် ကုန်သွားပါပြီ။ ပြန်ဝင်ပါ။',
+
+  // What the server or the connection answers to a sign-in
+  'Sign-in failed. Check your employee ID, phone number or email and your password, or contact HR.': 'ဝင်၍မရပါ။ ဝန်ထမ်းအမှတ်၊ ဖုန်းနံပါတ် (သို့) email နှင့် စကားဝှက်ကို ပြန်စစ်ပါ။ မရပါက HR ကို ဆက်သွယ်ပါ။',
+  'Too many attempts. Wait a minute and try again.':
+      'ကြိုးစားမှု များလွန်းနေသည်။ တစ်မိနစ်စောင့်ပြီး ထပ်စမ်းပါ။',
+  'Too many attempts. Please wait a moment and try again.':
+      'ကြိုးစားမှု များလွန်းနေသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။',
+  'An unexpected error occurred.': 'မမျှော်လင့်ထားသော အမှား ဖြစ်သွားသည်။',
+  'No internet connection. Check your network and try again.':
+      'အင်တာနက် မရပါ။ ချိတ်ဆက်မှုကို စစ်ပြီး ထပ်စမ်းပါ။',
+  'The request timed out. Please try again.':
+      'အချိန်ကြာလွန်းသွားသည်။ ထပ်စမ်းပါ။',
+  'The server is temporarily unavailable.': 'Server ကို ယာယီ သုံး၍မရပါ။',
 };

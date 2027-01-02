@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/l10n/strings_my.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -13,6 +15,11 @@ import 'support/e2e_app.dart';
 /// are ("End-to-end tests on the emulator" in `README.md`).
 const String _code = String.fromEnvironment('LEAVER_CODE');
 const String _password = String.fromEnvironment('LEAVER_PASSWORD');
+
+/// What the server answers to every sign-in it refuses.
+const String _refusal =
+    'Sign-in failed. Check your employee ID, phone number or email and your '
+    'password, or contact HR.';
 
 void main() {
   prepareBinding();
@@ -73,6 +80,38 @@ void main() {
     debugPrint('E2E-MARK login-refused');
     await hold(3);
     expect(app.isAtLogin, isTrue);
+
+    // The same in Burmese: the page, and the refusal of a new attempt.
+    await app.useLanguage(AppLanguage.myanmar);
+    await app.waitUntil(
+      'the message to go',
+      () => find.byType(SnackBar).evaluate().isEmpty,
+    );
+    for (final String text in <String>[
+      'Welcome back',
+      'Employee ID, phone or email',
+      'Password',
+      'Keep me signed in',
+      'Forgot password?',
+    ]) {
+      await app.waitFor('the Burmese for "$text"', find.text(stringsMy[text]!));
+      expect(find.text(text), findsNothing);
+    }
+    debugPrint('E2E-MARK login-my');
+    await hold(3);
+    await app.tapText(stringsMy['Sign in']!);
+    await app.waitFor(
+      'the refusal in Burmese',
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(stringsMy[_refusal]!),
+      ),
+    );
+    expect(find.textContaining('Sign-in failed.'), findsNothing);
+    debugPrint('E2E-MARK login-refused-my');
+    await hold(3);
+    expect(app.isAtLogin, isTrue);
+    await app.useLanguage(AppLanguage.english);
     await tester.pumpWidget(const SizedBox());
 
     final E2eApp again = await E2eApp.open(tester, needsSignIn: false);

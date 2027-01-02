@@ -7,6 +7,8 @@ import 'package:hr_employee_app/app/theme/app_spacing.dart';
 import 'package:hr_employee_app/app/theme/app_theme.dart';
 import 'package:hr_employee_app/core/errors/failure.dart';
 import 'package:hr_employee_app/core/errors/result.dart';
+import 'package:hr_employee_app/core/l10n/app_language.dart';
+import 'package:hr_employee_app/core/l10n/strings_my.dart';
 import 'package:hr_employee_app/core/providers/core_providers.dart';
 import 'package:hr_employee_app/core/services/device_info_service.dart';
 import 'package:hr_employee_app/core/storage/preferences_service.dart';
@@ -39,7 +41,10 @@ void main() {
   /// window would make `flutter_screenutil` scale every dimension by ~2x,
   /// which is not a configuration any phone has and produces overflow
   /// failures that say nothing about the screen.
-  Future<ProviderContainer> pumpLoginScreen(WidgetTester tester) async {
+  Future<ProviderContainer> pumpLoginScreen(
+    WidgetTester tester, {
+    AppLanguage language = AppLanguage.english,
+  }) async {
     tester.view
       ..physicalSize = const Size(390 * 3, 844 * 3)
       ..devicePixelRatio = 3.0;
@@ -73,14 +78,66 @@ void main() {
         container: container,
         child: ScreenUtilInit(
           designSize: AppSizes.designSize,
-          builder: (BuildContext context, Widget? child) =>
-              MaterialApp(theme: AppTheme.light, home: const LoginScreen()),
+          builder: (BuildContext context, Widget? child) => AppLanguageScope(
+            language: language,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const LoginScreen(),
+            ),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
     return container;
   }
+
+  group('in Burmese', () {
+    testWidgets('the form and its errors', (WidgetTester tester) async {
+      await pumpLoginScreen(tester, language: AppLanguage.myanmar);
+
+      for (final String text in <String>[
+        'Welcome back',
+        'Employee ID, phone or email',
+        'Password',
+        'Keep me signed in',
+        'Forgot password?',
+        'Having trouble? Contact your HR administrator.',
+      ]) {
+        expect(find.text(stringsMy[text]!), findsOneWidget, reason: text);
+        expect(find.text(text), findsNothing);
+      }
+
+      await tester.tap(find.text(stringsMy['Sign in']!));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(stringsMy['Employee ID, phone or email is required.']!),
+        findsOneWidget,
+      );
+      expect(find.text(stringsMy['Password is required.']!), findsOneWidget);
+    });
+
+    testWidgets('the refusal of the server', (WidgetTester tester) async {
+      const String refusal =
+          'Sign-in failed. Check your employee ID, phone number or email and '
+          'your password, or contact HR.';
+      when(() => repository.login(any())).thenAnswer(
+        (_) async => const Result<AuthenticatedUser>.failure(
+          AuthenticationFailure(refusal),
+        ),
+      );
+      await pumpLoginScreen(tester, language: AppLanguage.myanmar);
+
+      await tester.enterText(find.byType(TextFormField).first, 'EMP-00421');
+      await tester.enterText(find.byType(TextFormField).last, 'wrong');
+      await tester.tap(find.text(stringsMy['Sign in']!));
+      await tester.pumpAndSettle();
+
+      // Below the button and at the foot of the screen.
+      expect(find.text(stringsMy[refusal]!), findsNWidgets(2));
+      expect(find.text(refusal), findsNothing);
+    });
+  });
 
   group('layout', () {
     testWidgets('renders the sign-in form', (WidgetTester tester) async {
