@@ -11,6 +11,7 @@ import 'package:hr_employee_app/features/auth/domain/entities/authenticated_user
 import 'package:hr_employee_app/features/auth/domain/usecases/auth_usecases.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/auth_providers.dart';
 import 'package:hr_employee_app/features/auth/presentation/providers/auth_state.dart';
+import 'package:hr_employee_app/features/auth/presentation/providers/session_data.dart';
 import 'package:hr_employee_app/features/notifications/presentation/providers/notification_providers.dart';
 import 'package:hr_employee_app/features/payslip/presentation/providers/payslip_providers.dart';
 import 'package:hr_employee_app/features/performance/presentation/providers/performance_providers.dart';
@@ -62,11 +63,21 @@ class AuthController extends AsyncNotifier<AuthState> {
   }
 
   /// Records a successful sign-in. Called by `LoginController`.
-  void onSignedIn(AuthenticatedUser user) {
+  ///
+  /// Completes when the app shows the person's own data only.
+  Future<void> onSignedIn(AuthenticatedUser user) async {
     // Also here: an expired session ends without a sign-out.
     ref.read(offlineCacheProvider).clear().ignore();
-    // The previous person's photo must not show for this one.
-    ref.invalidate(protectedPhotoProvider);
+    // Nothing the previous person loaded may show for this one. Here rather
+    // than at sign-out: it also covers an expired session, and no screen is
+    // open that would load it all again without a session.
+    sessionDataProviders.forEach(ref.invalidate);
+    // Invalidated alone, a provider still shows its old value while it loads
+    // or when that fails. Nobody listens now, so this removes them for good.
+    await ref.container.pump();
+    if (!ref.mounted) {
+      return;
+    }
     ref.read(appLockProvider.notifier).signedIn();
     state = AsyncValue<AuthState>.data(AuthState.authenticated(user));
   }

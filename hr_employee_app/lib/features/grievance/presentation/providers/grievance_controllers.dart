@@ -12,7 +12,8 @@ import 'package:hr_employee_app/shared/models/submission_state.dart';
 
 /// The categories and departments the form offers.
 final FutureProvider<GrievanceOptions> grievanceOptionsProvider =
-    FutureProvider<GrievanceOptions>((Ref ref) async {
+    FutureProvider.autoDispose<GrievanceOptions>((Ref ref) async {
+      ref.keepAlive();
       final Result<GrievanceOptions> result = await ref.watch(
         getGrievanceOptionsUseCaseProvider,
       )();
@@ -35,6 +36,9 @@ grievanceStatusFilterProvider =
 
 /// The employee's grievances, most recently updated first.
 class MyGrievancesController extends PaginatedListNotifier<GrievanceSummary> {
+  @override
+  bool get isKeptForSession => true;
+
   @override
   Future<Result<PaginatedResponse<GrievanceSummary>>> fetchPage(
     PageRequest page,
@@ -63,21 +67,20 @@ final AsyncNotifierProvider<
   PaginatedState<GrievanceSummary>
 >
 myGrievancesControllerProvider =
-    AsyncNotifierProvider<
+    AsyncNotifierProvider.autoDispose<
       MyGrievancesController,
       PaginatedState<GrievanceSummary>
     >(MyGrievancesController.new);
 
 /// A single grievance, for the detail screen and the edit form.
-final grievanceDetailProvider = FutureProvider.family<GrievanceDetail, int>((
-  Ref ref,
-  int id,
-) async {
-  final Result<GrievanceDetail> result = await ref.watch(
-    getGrievanceDetailUseCaseProvider,
-  )(id);
-  return result.valueOrThrow();
-});
+final grievanceDetailProvider = FutureProvider.autoDispose
+    .family<GrievanceDetail, int>((Ref ref, int id) async {
+      ref.keepAlive();
+      final Result<GrievanceDetail> result = await ref.watch(
+        getGrievanceDetailUseCaseProvider,
+      )(id);
+      return result.valueOrThrow();
+    });
 
 /// Saves and submits the new / edit draft form.
 ///

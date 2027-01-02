@@ -22,6 +22,10 @@ abstract class PaginatedListNotifier<T>
   /// twelve months of payslips.
   int get pageSize => AppConstants.defaultPageSize;
 
+  /// Whether the list stays loaded after its screen closes, until the next
+  /// sign-in. Such a list belongs in `sessionDataProviders`.
+  bool get isKeptForSession => false;
+
   /// Fetches one page.
   Future<Result<PaginatedResponse<T>>> fetchPage(PageRequest page);
 
@@ -31,6 +35,9 @@ abstract class PaginatedListNotifier<T>
 
   @override
   Future<PaginatedState<T>> build() async {
+    if (isKeptForSession) {
+      ref.keepAlive();
+    }
     final Result<PaginatedResponse<T>> result = await fetchPage(
       PageRequest(pageSize: pageSize),
     );
@@ -64,6 +71,9 @@ abstract class PaginatedListNotifier<T>
 
     // The provider may have been disposed, or refreshed from page 1, while the
     // request was in flight.
+    if (!ref.mounted) {
+      return;
+    }
     final PaginatedState<T>? latest = state.value;
     if (latest == null) {
       return;

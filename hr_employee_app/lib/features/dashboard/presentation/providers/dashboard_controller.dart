@@ -14,6 +14,7 @@ import 'package:hr_employee_app/features/dashboard/presentation/providers/dashbo
 class DashboardController extends AsyncNotifier<DashboardSummary> {
   @override
   Future<DashboardSummary> build() async {
+    ref.keepAlive();
     final GetDashboardSummaryUseCase getSummary = ref.watch(
       getDashboardSummaryUseCaseProvider,
     );
@@ -70,6 +71,6 @@ class DashboardController extends AsyncNotifier<DashboardSummary> {
 
 final AsyncNotifierProvider<DashboardController, DashboardSummary>
 dashboardControllerProvider =
-    AsyncNotifierProvider<DashboardController, DashboardSummary>(
+    AsyncNotifierProvider.autoDispose<DashboardController, DashboardSummary>(
       DashboardController.new,
     );

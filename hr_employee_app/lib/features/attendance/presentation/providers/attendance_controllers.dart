@@ -15,6 +15,7 @@ import 'package:hr_employee_app/shared/models/submission_state.dart';
 class TodayAttendanceController extends AsyncNotifier<AttendanceRecord?> {
   @override
   Future<AttendanceRecord?> build() async {
+    ref.keepAlive();
     final Result<AttendanceRecord?> result = await ref.watch(
       getTodayAttendanceUseCaseProvider,
     )();
@@ -34,18 +35,19 @@ class TodayAttendanceController extends AsyncNotifier<AttendanceRecord?> {
 
 final AsyncNotifierProvider<TodayAttendanceController, AttendanceRecord?>
 todayAttendanceControllerProvider =
-    AsyncNotifierProvider<TodayAttendanceController, AttendanceRecord?>(
-      TodayAttendanceController.new,
-    );
+    AsyncNotifierProvider.autoDispose<
+      TodayAttendanceController,
+      AttendanceRecord?
+    >(TodayAttendanceController.new);
 
 /// What a punch at the employee's branch needs, for the notice on the screen.
 /// Null when the server gives no answer; a punch asks again on its own.
 final FutureProvider<AttendanceLocationRules?> attendanceLocationRulesProvider =
-    FutureProvider<AttendanceLocationRules?>(
-      (Ref ref) async =>
-          (await ref.watch(attendanceRepositoryProvider).getLocationRules())
-              .valueOrNull,
-    );
+    FutureProvider.autoDispose<AttendanceLocationRules?>((Ref ref) async {
+      ref.keepAlive();
+      return (await ref.watch(attendanceRepositoryProvider).getLocationRules())
+          .valueOrNull;
+    });
 
 /// Records a check-in or check-out.
 ///
@@ -149,6 +151,9 @@ attendancePeriodProvider =
 class AttendanceHistoryController
     extends PaginatedListNotifier<AttendanceRecord> {
   @override
+  bool get isKeptForSession => true;
+
+  @override
   Future<PaginatedState<AttendanceRecord>> build() {
     // Watched so that moving to another month reloads from page 1.
     ref.watch(attendancePeriodProvider);
@@ -177,7 +182,7 @@ final AsyncNotifierProvider<
   PaginatedState<AttendanceRecord>
 >
 attendanceHistoryControllerProvider =
-    AsyncNotifierProvider<
+    AsyncNotifierProvider.autoDispose<
       AttendanceHistoryController,
       PaginatedState<AttendanceRecord>
     >(AttendanceHistoryController.new);
@@ -232,11 +237,12 @@ class AttendancePeriod {
 ///
 /// The type is left to inference here and on every other family in the app:
 /// Riverpod 3 does not export `FutureProviderFamily`, so it cannot be named.
-final attendanceSummaryProvider =
-    FutureProvider.family<AttendanceSummary, AttendancePeriod>((
+final attendanceSummaryProvider = FutureProvider.autoDispose
+    .family<AttendanceSummary, AttendancePeriod>((
       Ref ref,
       AttendancePeriod period,
     ) async {
+      ref.keepAlive();
       final Result<AttendanceSummary> result = await ref.watch(
         getMonthlyAttendanceSummaryUseCaseProvider,
       )(year: period.year, month: period.month);
@@ -244,8 +250,9 @@ final attendanceSummaryProvider =
     });
 
 /// A single attendance record, for the detail screen.
-final attendanceDetailProvider =
-    FutureProvider.family<AttendanceRecord, String>((Ref ref, String id) async {
+final attendanceDetailProvider = FutureProvider.autoDispose
+    .family<AttendanceRecord, String>((Ref ref, String id) async {
+      ref.keepAlive();
       final Result<AttendanceRecord> result = await ref.watch(
         getAttendanceDetailUseCaseProvider,
       )(id);

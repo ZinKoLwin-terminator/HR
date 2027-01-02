@@ -298,6 +298,8 @@ test/                        unit, provider and widget tests
 * production builds must use HTTPS, enforced at start-up;
 * sign-out clears tokens, the cached identity, downloaded payslip PDFs and the
   push token - a shared device keeps nothing;
+* signing in drops everything the last person loaded from memory (`session_data.dart`); a
+  new provider without `autoDispose` has to be listed there, and a test checks it
 * payslip PDFs go to the app-private support directory, never to Documents or
   external storage;
 * only foreground location is requested; `ACCESS_BACKGROUND_LOCATION` is

@@ -11,7 +11,10 @@ import 'package:hr_employee_app/shared/models/paginated_response.dart';
 import 'package:hr_employee_app/shared/models/submission_state.dart';
 
 /// The selectable leave types, for the apply form.
-final leaveTypesProvider = FutureProvider<List<LeaveType>>((Ref ref) async {
+final leaveTypesProvider = FutureProvider.autoDispose<List<LeaveType>>((
+  Ref ref,
+) async {
+  ref.keepAlive();
   final Result<List<LeaveType>> result = await ref.watch(
     getLeaveTypesUseCaseProvider,
   )();
@@ -19,15 +22,14 @@ final leaveTypesProvider = FutureProvider<List<LeaveType>>((Ref ref) async {
 });
 
 /// Leave balances for a year. Defaults to the current one.
-final leaveBalancesProvider = FutureProvider.family<List<LeaveBalance>, int>((
-  Ref ref,
-  int year,
-) async {
-  final Result<List<LeaveBalance>> result = await ref.watch(
-    getLeaveBalancesUseCaseProvider,
-  )(year: year);
-  return result.valueOrThrow();
-});
+final leaveBalancesProvider = FutureProvider.autoDispose
+    .family<List<LeaveBalance>, int>((Ref ref, int year) async {
+      ref.keepAlive();
+      final Result<List<LeaveBalance>> result = await ref.watch(
+        getLeaveBalancesUseCaseProvider,
+      )(year: year);
+      return result.valueOrThrow();
+    });
 
 /// Every request the employee has made, newest first.
 ///
@@ -36,49 +38,47 @@ final leaveBalancesProvider = FutureProvider.family<List<LeaveBalance>, int>((
 /// month and counts every status, neither of which works on one page. An
 /// employee files a few dozen requests a year, so this stays small. The
 /// loop is capped so a server that never reports a last page cannot spin.
-final leaveRequestHistoryProvider = FutureProvider<List<LeaveRequest>>((
-  Ref ref,
-) async {
-  const int pageSize = 50;
-  const int maxPages = 20;
-  final List<LeaveRequest> all = <LeaveRequest>[];
-  PageRequest page = const PageRequest(pageSize: pageSize);
+final leaveRequestHistoryProvider =
+    FutureProvider.autoDispose<List<LeaveRequest>>((Ref ref) async {
+      ref.keepAlive();
+      const int pageSize = 50;
+      const int maxPages = 20;
+      final List<LeaveRequest> all = <LeaveRequest>[];
+      PageRequest page = const PageRequest(pageSize: pageSize);
 
-  for (int i = 0; i < maxPages; i++) {
-    final Result<PaginatedResponse<LeaveRequest>> result = await ref.read(
-      getLeaveRequestsUseCaseProvider,
-    )(page: page);
-    final PaginatedResponse<LeaveRequest> response = result.valueOrThrow();
-    all.addAll(response.items);
-    if (!response.hasNextPage) {
-      break;
-    }
-    page = page.next();
-  }
-  return all;
-});
+      for (int i = 0; i < maxPages; i++) {
+        final Result<PaginatedResponse<LeaveRequest>> result = await ref.read(
+          getLeaveRequestsUseCaseProvider,
+        )(page: page);
+        final PaginatedResponse<LeaveRequest> response = result.valueOrThrow();
+        all.addAll(response.items);
+        if (!response.hasNextPage) {
+          break;
+        }
+        page = page.next();
+      }
+      return all;
+    });
 
 /// The requests for one year, with status counts and month groups.
-final leaveRequestYearProvider = FutureProvider.family<LeaveRequestYear, int>((
-  Ref ref,
-  int year,
-) async {
-  final List<LeaveRequest> all = await ref.watch(
-    leaveRequestHistoryProvider.future,
-  );
-  return LeaveRequestYear(year: year, all: all);
-});
+final leaveRequestYearProvider = FutureProvider.autoDispose
+    .family<LeaveRequestYear, int>((Ref ref, int year) async {
+      ref.keepAlive();
+      final List<LeaveRequest> all = await ref.watch(
+        leaveRequestHistoryProvider.future,
+      );
+      return LeaveRequestYear(year: year, all: all);
+    });
 
 /// A single leave request, for the detail screen.
-final leaveRequestDetailProvider = FutureProvider.family<LeaveRequest, String>((
-  Ref ref,
-  String id,
-) async {
-  final Result<LeaveRequest> result = await ref.watch(
-    getLeaveRequestDetailUseCaseProvider,
-  )(id);
-  return result.valueOrThrow();
-});
+final leaveRequestDetailProvider = FutureProvider.autoDispose
+    .family<LeaveRequest, String>((Ref ref, String id) async {
+      ref.keepAlive();
+      final Result<LeaveRequest> result = await ref.watch(
+        getLeaveRequestDetailUseCaseProvider,
+      )(id);
+      return result.valueOrThrow();
+    });
 
 /// The type and dates of a request that is being filled in.
 typedef UnpaidDaysQuery = ({
